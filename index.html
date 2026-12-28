@@ -1,0 +1,2322 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Wit &amp; Bank</title>
+
+  <!-- PWA & Home-Screen App Meta -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Wit & Bank" />
+  <meta name="theme-color" content="#FAF8F5" id="themeColorMeta" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23B85032'/%3E%3Ctext x='50' y='67' font-family='Georgia,serif' font-size='54' font-weight='500' fill='%23FAF8F5' text-anchor='middle'%3EW%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23B85032'/%3E%3Ctext x='50' y='67' font-family='Georgia,serif' font-size='54' font-weight='500' fill='%23FAF8F5' text-anchor='middle'%3EW%3C/text%3E%3C/svg%3E" />
+
+  <!-- Fonts: Newsreader (Editorial Serif) + Inter (UI Sans) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            canvas: '#FAF8F5',
+            surface: '#FFFFFF',
+            tint: '#F2EFE9',
+            ink: '#1C1B18',
+            muted: '#6E6A63',
+            subtle: '#9A958C',
+            accent: { DEFAULT: '#B85032', soft: '#F6EAE5', dark: '#D96B4B' },
+            landed: '#2F6B4F',
+            fuzzy: '#B07A28',
+            dcanvas: '#151412',
+            dsurface: '#1F1E1B',
+            dtint: '#282623',
+            dink: '#F3F0EA',
+            dmuted: '#9E9990'
+          },
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            serif: ['Newsreader', 'Georgia', 'serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root { color-scheme: light; }
+    html.dark { color-scheme: dark; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+      overscroll-behavior-y: none;
+    }
+    .font-editorial { font-family: 'Newsreader', Georgia, serif; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Soft diffused Things 3 / Apple Journal elevation */
+    .card-elevated {
+      background-color: #FFFFFF;
+      box-shadow: 0 1px 2px rgba(28, 27, 24, 0.04), 0 6px 20px rgba(28, 27, 24, 0.03);
+    }
+    html.dark .card-elevated {
+      background-color: #1F1E1B;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.18);
+    }
+    .hairline { border-color: rgba(28, 27, 24, 0.07); }
+    html.dark .hairline { border-color: rgba(243, 240, 234, 0.08); }
+
+    /* Tactile press states */
+    .pressable { transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s ease, opacity 0.15s ease; }
+    .pressable:active { transform: scale(0.97); }
+
+    /* Spring slide-up sheet */
+    @keyframes springUp {
+      from { opacity: 0; transform: translateY(28px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-sheet { animation: springUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .animate-fade { animation: fadeIn 0.2s ease forwards; }
+
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(184, 80, 50, 0.38); }
+      50% { box-shadow: 0 0 0 12px rgba(184, 80, 50, 0); }
+    }
+    .mic-recording {
+      animation: micPulse 1.3s infinite;
+      background-color: #B85032 !important;
+      color: #FAF8F5 !important;
+    }
+    html.dark .mic-recording { background-color: #D96B4B !important; }
+  </style>
+</head>
+<body class="bg-canvas text-ink dark:bg-dcanvas dark:text-dink min-h-screen transition-colors duration-200 selection:bg-accent/15">
+
+  <!-- ==================== FROSTED TOP HEADER ==================== -->
+  <header id="mainHeader" class="sticky top-0 z-30 bg-canvas/85 dark:bg-dcanvas/85 backdrop-blur-xl border-b hairline">
+    <div class="max-w-[640px] mx-auto px-5 h-14 flex items-center justify-between">
+      <span class="font-editorial text-lg font-medium tracking-tight">Wit &amp; Bank</span>
+      <button onclick="openSettingsSheet()" class="pressable p-2 -mr-2 rounded-full text-muted hover:text-ink dark:text-dmuted dark:hover:text-dink transition" aria-label="Settings">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT CONTAINER ==================== -->
+  <main id="mainApp" class="max-w-[640px] mx-auto px-5 pt-6 space-y-6">
+
+    <!-- ==================== TAB 1: TODAY ==================== -->
+    <section id="tab-today" class="tab-panel space-y-6 animate-fade">
+      <!-- Editorial Date Header -->
+      <div class="space-y-1">
+        <h1 id="todayDateHeading" class="font-editorial text-3xl sm:text-[34px] font-medium tracking-tight leading-tight"></h1>
+        <p id="todaySummaryLine" class="text-sm text-muted dark:text-dmuted tabular"></p>
+      </div>
+
+      <!-- Homework for Life Card -->
+      <div class="card-elevated rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div class="space-y-0.5">
+            <span class="text-[11px] font-medium uppercase tracking-wider text-subtle">Homework for Life</span>
+            <p class="font-editorial text-lg leading-snug">One small moment from today worth keeping...</p>
+          </div>
+          <button id="hwMicBtn" onclick="toggleDictation('hwInput', 'hwMicBtn')" class="pressable w-10 h-10 rounded-full bg-tint dark:bg-dtint text-ink dark:text-dink flex items-center justify-center shrink-0" aria-label="Voice capture">
+            <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          </button>
+        </div>
+
+        <textarea id="hwInput" rows="2" placeholder="A tiny detail, an absurd exchange, or a quiet win..." class="w-full bg-transparent text-[15px] leading-relaxed placeholder:text-subtle focus:outline-none resize-none"></textarea>
+
+        <div class="flex items-center justify-between pt-2 border-t hairline">
+          <button onclick="toggleHwHistory()" id="hwHistoryBtn" class="text-xs font-medium text-muted dark:text-dmuted hover:text-ink dark:hover:text-dink transition">
+            Recent seeds (0)
+          </button>
+          <button onclick="saveHomework()" class="pressable px-4 py-2 rounded-full bg-ink dark:bg-dink text-canvas dark:text-dcanvas text-xs font-medium">
+            Save Moment
+          </button>
+        </div>
+
+        <div id="hwHistoryList" class="hidden pt-3 border-t hairline space-y-2.5"></div>
+      </div>
+
+      <!-- Daily 3-Minute Warm-Up Hero Card -->
+      <div class="card-elevated rounded-3xl p-6 space-y-5">
+        <div class="space-y-1.5">
+          <span class="text-[11px] font-medium uppercase tracking-wider text-accent dark:text-accent-dark">Daily Ritual</span>
+          <h2 class="font-editorial text-2xl font-medium tracking-tight">3-Minute Social Warm-Up</h2>
+          <p id="warmUpSubtitle" class="text-sm text-muted dark:text-dmuted leading-relaxed">Due Spaced Repetition Blind Tells followed by one adaptive banter volley.</p>
+        </div>
+        <button onclick="startDailyWarmUp()" class="pressable w-full py-3.5 rounded-2xl bg-accent hover:opacity-95 dark:bg-accent-dark text-white text-sm font-medium flex items-center justify-center gap-2">
+          <span>Begin Warm-Up</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+      </div>
+
+      <!-- Heading Out Row -->
+      <button onclick="openHeadingOutSheet()" class="pressable card-elevated w-full rounded-3xl px-5 py-4 flex items-center justify-between text-left">
+        <div class="flex items-center gap-3.5">
+          <div class="w-10 h-10 rounded-2xl bg-accent-soft dark:bg-accent-dark/15 text-accent dark:text-accent-dark flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+          </div>
+          <div>
+            <div class="text-[15px] font-medium">Heading out somewhere?</div>
+            <div class="text-xs text-muted dark:text-dmuted">60-second cheat sheet of 2 stories + 2 pocket quips</div>
+          </div>
+        </div>
+        <svg class="w-4 h-4 text-subtle shrink-0" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </section>
+
+    <!-- ==================== TAB 2: STORIES ==================== -->
+    <section id="tab-stories" class="tab-panel hidden space-y-5 animate-fade">
+      <div class="flex items-center justify-between gap-3">
+        <h1 class="font-editorial text-3xl font-medium tracking-tight">Stories</h1>
+        <button onclick="openExcavateSheet()" class="pressable px-3.5 py-2 rounded-full bg-tint dark:bg-dtint text-xs font-medium text-ink dark:text-dink flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 text-accent dark:text-accent-dark" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+          <span>Excavate</span>
+        </button>
+      </div>
+
+      <!-- Quiet Ripple Mining Follow-up (shown right after saving a story) -->
+      <div id="rippleBanner" class="hidden card-elevated rounded-2xl p-4 flex items-center justify-between gap-3 animate-sheet">
+        <div class="space-y-0.5">
+          <span class="text-[10px] font-medium uppercase tracking-wider text-accent dark:text-accent-dark">Ripple Mining</span>
+          <p id="ripplePromptText" class="text-xs text-muted dark:text-dmuted"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="captureRipple()" class="pressable px-3 py-1.5 rounded-full bg-accent dark:bg-accent-dark text-white text-xs font-medium">Capture</button>
+          <button onclick="document.getElementById('rippleBanner').classList.add('hidden')" class="p-1 text-subtle hover:text-ink">&times;</button>
+        </div>
+      </div>
+
+      <!-- Clean Search Input -->
+      <div class="relative">
+        <svg class="w-4 h-4 text-subtle absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="storySearch" type="text" oninput="renderStoriesTab()" placeholder="Search stories, people, running bits..." class="w-full rounded-2xl bg-tint/80 dark:bg-dtint pl-10 pr-4 py-2.5 text-sm placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-accent/25" />
+      </div>
+
+      <!-- Quiet Filter Chips -->
+      <div id="storyFilterChips" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+
+      <!-- Editorial Index Cards -->
+      <div id="storyCardsList" class="space-y-3.5"></div>
+    </section>
+
+    <!-- ==================== TAB 3: BANTER ==================== -->
+    <section id="tab-banter" class="tab-panel hidden space-y-5 animate-fade">
+      <div class="flex items-center justify-between gap-2">
+        <h1 class="font-editorial text-3xl font-medium tracking-tight">Banter</h1>
+        <button onclick="openCustomPackSheet()" class="pressable px-3.5 py-2 rounded-full bg-tint dark:bg-dtint text-xs font-medium text-ink dark:text-dink">
+          Custom AI Pack
+        </button>
+      </div>
+
+      <!-- Quiet Top Controls: Context Pill + Pressure Dial -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <button onclick="openContextPickerSheet()" class="pressable px-3.5 py-2 rounded-full card-elevated text-xs font-medium flex items-center gap-2">
+            <span class="text-subtle">Setting</span>
+            <span id="banterContextLabel" class="text-ink dark:text-dink">All Settings</span>
+            <svg class="w-3.5 h-3.5 text-subtle" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+
+          <div class="flex items-center p-1 rounded-full bg-tint dark:bg-dtint text-[11px] font-medium tabular">
+            <button onclick="setPressure(12)" data-press="12" class="press-seg px-3 py-1 rounded-full transition">12s</button>
+            <button onclick="setPressure(5)" data-press="5" class="press-seg px-3 py-1 rounded-full transition">5s</button>
+            <button onclick="setPressure(3)" data-press="3" class="press-seg px-3 py-1 rounded-full transition">3s</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Spacious Focused Drills List -->
+      <div id="banterDrillsList" class="space-y-3"></div>
+    </section>
+
+    <!-- ==================== TAB 4: VAULT ==================== -->
+    <section id="tab-vault" class="tab-panel hidden space-y-6 animate-fade">
+      <div class="flex items-center justify-between gap-3">
+        <h1 class="font-editorial text-3xl font-medium tracking-tight">Vault</h1>
+        <button onclick="openQuipScanOverlay()" class="pressable px-3.5 py-2 rounded-full bg-accent-soft dark:bg-accent-dark/15 text-accent dark:text-accent-dark text-xs font-medium">
+          60s Pre-Social Scan
+        </button>
+      </div>
+
+      <!-- Quick Add Pocket Quip -->
+      <div class="card-elevated rounded-2xl p-2 pl-4 flex items-center gap-2">
+        <input id="newQuipText" type="text" placeholder="Save a one-liner or callback..." class="flex-1 bg-transparent text-sm placeholder:text-subtle focus:outline-none py-1.5" />
+        <input id="newQuipTag" type="text" placeholder="Tag" class="w-20 bg-tint dark:bg-dtint rounded-xl px-2.5 py-1.5 text-xs placeholder:text-subtle focus:outline-none" />
+        <button onclick="addCustomQuip()" class="pressable px-3.5 py-2 rounded-xl bg-ink dark:bg-dink text-canvas dark:text-dcanvas text-xs font-medium">Add</button>
+      </div>
+
+      <!-- Quips List -->
+      <div id="vaultQuipsList" class="space-y-2.5"></div>
+
+      <!-- Quiet Coaching Profile -->
+      <div class="card-elevated rounded-3xl p-5 sm:p-6 space-y-5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium uppercase tracking-wider text-subtle">Coaching Profile</span>
+          <span id="vaultAvgSpeed" class="text-xs font-medium text-accent dark:text-accent-dark tabular">-- avg speed</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 text-center">
+          <div class="py-3 rounded-2xl bg-tint/70 dark:bg-dtint">
+            <div id="vaultReps" class="text-xl font-medium tabular">0</div>
+            <div class="text-[11px] text-muted dark:text-dmuted mt-0.5">Reps</div>
+          </div>
+          <div class="py-3 rounded-2xl bg-tint/70 dark:bg-dtint">
+            <div id="vaultStories" class="text-xl font-medium tabular">0</div>
+            <div class="text-[11px] text-muted dark:text-dmuted mt-0.5">Stories</div>
+          </div>
+          <div class="py-3 rounded-2xl bg-tint/70 dark:bg-dtint">
+            <div id="vaultStreak" class="text-xl font-medium tabular">1d</div>
+            <div class="text-[11px] text-muted dark:text-dmuted mt-0.5">Streak</div>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <span class="text-[11px] font-medium uppercase tracking-wider text-subtle">Tracked Crutches</span>
+          <div id="vaultWeaknesses" class="space-y-2 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== FLOATING '+' QUICK-CAPTURE BUTTON ==================== -->
+  <button id="fabCapture" onclick="openCaptureSheet()" class="pressable fixed right-5 sm:right-[max(1.25rem,calc(50%-300px))] bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 w-13 h-13 p-3.5 rounded-full bg-accent dark:bg-accent-dark text-white shadow-lg flex items-center justify-center" aria-label="Quick-Capture Story">
+    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+  </button>
+
+  <!-- ==================== FROSTED FIXED BOTTOM TAB BAR ==================== -->
+  <nav id="bottomNav" class="fixed bottom-0 inset-x-0 z-30 bg-canvas/85 dark:bg-dcanvas/85 backdrop-blur-xl border-t hairline pb-[env(safe-area-inset-bottom)]">
+    <div class="max-w-[640px] mx-auto grid grid-cols-4 h-16">
+      <button onclick="switchTab('today')" data-tab="today" class="bottom-tab pressable flex flex-col items-center justify-center gap-1 text-[11px] font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>
+        <span>Today</span>
+      </button>
+      <button onclick="switchTab('stories')" data-tab="stories" class="bottom-tab pressable flex flex-col items-center justify-center gap-1 text-[11px] font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
+        <span>Stories</span>
+      </button>
+      <button onclick="switchTab('banter')" data-tab="banter" class="bottom-tab pressable flex flex-col items-center justify-center gap-1 text-[11px] font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+        <span>Banter</span>
+      </button>
+      <button onclick="switchTab('vault')" data-tab="vault" class="bottom-tab pressable flex flex-col items-center justify-center gap-1 text-[11px] font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
+        <span>Vault</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== FULL-SCREEN STAGE MODE ==================== -->
+  <div id="stageOverlay" class="fixed inset-0 z-50 hidden bg-canvas dark:bg-dcanvas flex flex-col animate-fade">
+    <!-- Thin Ambient Progress Bar -->
+    <div class="h-1 w-full bg-tint dark:bg-dtint shrink-0">
+      <div id="stageProgressBar" class="h-full bg-accent dark:bg-accent-dark transition-all duration-100" style="width: 100%"></div>
+    </div>
+
+    <!-- Stage Top Bar -->
+    <div class="max-w-[640px] w-full mx-auto px-5 h-14 flex items-center justify-between shrink-0">
+      <button onclick="closeStage()" class="pressable p-2 -ml-2 rounded-full text-muted hover:text-ink dark:text-dmuted dark:hover:text-dink" aria-label="Close stage">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div id="stageLabel" class="text-xs font-medium text-muted dark:text-dmuted tracking-wide uppercase"></div>
+
+      <div class="flex items-center gap-2">
+        <button id="stageReadAloudBtn" onclick="toggleReadAloud()" class="pressable p-2 rounded-full text-muted dark:text-dmuted" title="Read Aloud">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 010 7.07"/></svg>
+        </button>
+        <span id="stageTimerText" class="text-sm font-medium tabular text-ink dark:text-dink min-w-[36px] text-right"></span>
+      </div>
+    </div>
+
+    <!-- Stage Scrollable Center Body -->
+    <div id="stageBody" class="flex-1 overflow-y-auto px-5 py-4 max-w-[640px] w-full mx-auto flex flex-col justify-center"></div>
+
+    <!-- Stage Bottom Thumb Zone -->
+    <div id="stageFooter" class="max-w-[640px] w-full mx-auto px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3 shrink-0"></div>
+  </div>
+
+  <!-- ==================== APPLE NOTES-STYLE QUICK-CAPTURE SHEET ==================== -->
+  <div id="captureSheet" class="fixed inset-0 z-50 hidden bg-ink/30 dark:bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
+    <div class="bg-surface dark:bg-dsurface w-full max-w-[600px] max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] p-6 space-y-5 animate-sheet">
+      <div class="flex items-center justify-between">
+        <button onclick="closeCaptureSheet()" class="text-sm text-muted dark:text-dmuted">Cancel</button>
+        <span id="captureSheetHeading" class="text-xs font-medium uppercase tracking-wider text-subtle">New Story</span>
+        <button onclick="saveStory()" class="pressable text-sm font-semibold text-accent dark:text-accent-dark">Save</button>
+      </div>
+      <input type="hidden" id="editStoryId" />
+
+      <!-- Clean Blank Canvas -->
+      <div class="space-y-3">
+        <input id="fTitle" type="text" placeholder="Story title..." class="w-full bg-transparent font-editorial text-2xl font-medium placeholder:text-subtle/70 focus:outline-none" />
+        <textarea id="fRawNote" rows="4" placeholder="Write or voice-dump the raw memory here. Tap Auto-Structure AI to pull out the hook, beats, and punchline..." class="w-full bg-transparent text-[15px] leading-relaxed placeholder:text-subtle/70 focus:outline-none resize-none"></textarea>
+      </div>
+
+      <!-- Expandable Details Drawer -->
+      <div class="border-t hairline pt-3">
+        <button onclick="toggleCaptureDetails()" id="captureDetailsToggle" class="flex items-center justify-between w-full text-xs font-medium text-muted dark:text-dmuted py-1">
+          <span>+ Add story details (Hook, Beats, Punchline, Vibe, Context)</span>
+          <svg id="captureDetailsChevron" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+
+        <div id="captureDetailsDrawer" class="hidden pt-4 space-y-3.5 text-xs">
+          <div>
+            <label class="block text-subtle mb-1">The Hook (1 punchy sentence)</label>
+            <input id="fHook" type="text" placeholder="My suitcase once had a better European summer than I did." class="w-full rounded-xl bg-tint/70 dark:bg-dtint px-3.5 py-2.5 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-subtle mb-1">3 Core Beats (one per line)</label>
+            <textarea id="fBeats" rows="3" placeholder="Bag went to Lisbon&#10;Bought neon running gear&#10;Owned it at rehearsal dinner" class="w-full rounded-xl bg-tint/70 dark:bg-dtint px-3.5 py-2.5 text-sm focus:outline-none"></textarea>
+          </div>
+          <div>
+            <label class="block text-subtle mb-1">Punchline / Ending</label>
+            <input id="fPunchline" type="text" class="w-full rounded-xl bg-tint/70 dark:bg-dtint px-3.5 py-2.5 text-sm focus:outline-none" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-subtle mb-1">Bounce-Back Question</label>
+              <input id="fBounce" type="text" class="w-full rounded-xl bg-tint/70 dark:bg-dtint px-3.5 py-2.5 text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-subtle mb-1">Witty Callback</label>
+              <input id="fCallback" type="text" class="w-full rounded-xl bg-tint/70 dark:bg-dtint px-3.5 py-2.5 text-sm focus:outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-subtle mb-1">3-Word Snapshot</label>
+              <input id="fSnapshot" type="text" placeholder="Neon gym shorts" class="w-full rounded-xl bg-tint/70 dark:bg-dtint px-3.5 py-2.5 text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-subtle mb-1">Running Bit / Saga</label>
+              <input id="fSaga" type="text" placeholder="Travel Curses" class="w-full rounded-xl bg-tint/70 dark:bg-dtint px-3.5 py-2.5 text-sm focus:outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-subtle mb-1">Vibe</label>
+              <select id="fVibe" class="w-full rounded-xl bg-tint/70 dark:bg-dtint px-3 py-2.5 text-sm focus:outline-none">
+                <option>Funny</option><option>Awkward</option><option>Warm</option><option>Mildly Unhinged</option><option>Thoughtful</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-subtle mb-1">Context</label>
+              <select id="fContext" class="w-full rounded-xl bg-tint/70 dark:bg-dtint px-3 py-2.5 text-sm focus:outline-none">
+                <option>Pub/Friends</option><option>Swim Lessons</option><option>Playground/Parents</option><option>Work</option><option>Small Talk</option><option>Walks</option><option>Elevator/Lobby</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <input id="fPeople" type="text" placeholder="People / Places tags" class="flex-1 rounded-xl bg-tint/70 dark:bg-dtint px-3.5 py-2.5 text-sm focus:outline-none" />
+            <label class="pressable px-3 py-2.5 rounded-xl bg-tint dark:bg-dtint text-xs font-medium cursor-pointer shrink-0">
+              Photo
+              <input type="file" accept="image/*" class="hidden" onchange="handleStoryPhotoUpload(event)" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Prominent Bottom Voice Dump + Auto-Structure Bar -->
+      <div class="flex items-center justify-between gap-3 pt-2 border-t hairline">
+        <button id="dumpMicBtn" onclick="toggleDictation('fRawNote', 'dumpMicBtn')" class="pressable flex-1 py-3 rounded-2xl bg-tint dark:bg-dtint text-ink dark:text-dink text-xs font-medium flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
+          <span>Voice Brain Dump</span>
+        </button>
+        <button id="autoStructureBtn" onclick="autoStructureDump()" class="pressable px-4 py-3 rounded-2xl bg-ink dark:bg-dink text-canvas dark:text-dcanvas text-xs font-medium shrink-0">
+          Auto-Structure AI
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GENERIC REUSABLE SLIDE-UP SHEET ==================== -->
+  <div id="genericSheet" class="fixed inset-0 z-40 hidden bg-ink/30 dark:bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center" onclick="if(event.target===this) closeGenericSheet()">
+    <div id="genericSheetContent" class="bg-surface dark:bg-dsurface w-full max-w-[600px] max-h-[88vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] p-6 space-y-5 animate-sheet"></div>
+  </div>
+
+  <!-- ==================== 60s PRE-SOCIAL SCAN OVERLAY ==================== -->
+  <div id="scanOverlay" class="fixed inset-0 z-50 hidden bg-canvas dark:bg-dcanvas flex flex-col animate-fade">
+    <div class="max-w-[640px] w-full mx-auto px-5 h-14 flex items-center justify-between border-b hairline">
+      <span class="text-xs font-medium uppercase tracking-wider text-subtle">60s Pre-Social Scan</span>
+      <button onclick="document.getElementById('scanOverlay').classList.add('hidden')" class="pressable text-sm font-medium text-accent dark:text-accent-dark">Done</button>
+    </div>
+    <div id="scanOverlayBody" class="flex-1 overflow-y-auto max-w-[640px] w-full mx-auto px-5 py-6 divide-y hairline"></div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[60] hidden px-4 py-2.5 rounded-full bg-ink dark:bg-dink text-canvas dark:text-dcanvas text-xs font-medium shadow-lg"></div>
+
+  <script>
+    // =========================================================================
+    // 1. STATE, SCHEMA V2 & V1/V2 COMPATIBILITY
+    // =========================================================================
+    const STORAGE_KEY = 'wit_and_bank_v2';
+    const COMPAT_KEYS = ['wit_and_bank_v2', 'witAndBank_v2', 'wit_and_bank_v1', 'witAndBank_v1'];
+    const VIBES = ['Funny', 'Awkward', 'Warm', 'Mildly Unhinged', 'Thoughtful'];
+    const CONTEXTS = ['Swim Lessons', 'Playground/Parents', 'Work', 'Pub/Friends', 'Small Talk', 'Walks', 'Elevator/Lobby'];
+    const BANTER_CONTEXTS = ['All', 'Swim Lessons', 'Playground', 'Daycare', 'Elevator/Lobby', 'Coffee/Walks', 'Bumping In', 'Long Time No See', 'Work', 'Pub/Friends', 'Kids\' Party', 'Waiting Room'];
+
+    const STARTER_STORIES = [
+      {
+        id: 'ex-1',
+        title: 'The Bag That Went to Lisbon',
+        snapshot: 'Neon gym shorts',
+        hook: 'My suitcase once had a better European summer than I did.',
+        beats: ['Flew to London for a wedding; bag went straight to Lisbon.', 'Only open shop sold neon running gear.', 'Wore it to the rehearsal dinner and owned it.'],
+        punchline: 'Turns out confidence is 90% of a dress code.',
+        bounceBack: 'Ever had an airline completely stitch you up?',
+        callback: 'Still better dressed than Lisbon.',
+        vibe: 'Funny',
+        context: 'Pub/Friends',
+        peoplePlaces: 'London, Lisbon',
+        runningBit: 'Travel Curses',
+        fieldStatus: 'untested',
+        srs: { intervalDays: 1, ease: 2.5, nextReview: Date.now() - 3600000, reps: 0 },
+        isExample: true
+      },
+      {
+        id: 'ex-2',
+        title: 'Four Months Calling Dave "Mate"',
+        snapshot: 'Porch parcel detective',
+        hook: 'I once went four months without knowing my next-door neighbour\'s name.',
+        beats: ['Missed it on move-in day while carrying a couch.', 'Committed to "mate" and "legend" until it was too late.', 'Peeked at a parcel on his porch like a low-budget detective.'],
+        punchline: 'His name was Dave—possibly the easiest name in English.',
+        bounceBack: 'What\'s the longest you\'ve bluffed someone\'s name?',
+        callback: 'Classic Dave behaviour.',
+        vibe: 'Awkward',
+        context: 'Small Talk',
+        peoplePlaces: 'Dave, Neighbour',
+        runningBit: 'Social Blunders',
+        fieldStatus: 'untested',
+        srs: { intervalDays: 1, ease: 2.5, nextReview: Date.now() - 3600000, reps: 0 },
+        isExample: true
+      },
+      {
+        id: 'ex-3',
+        title: 'The Load-Bearing Sourdough',
+        snapshot: 'Bent bread knife',
+        hook: 'I once baked a loaf so dense it technically counted as home security.',
+        beats: ['Nursed a starter for three days like a newborn.', 'Brought it proudly to Sunday lunch.', 'Their bread knife actually bent on the crust.'],
+        punchline: 'We ate butter off the plate and called it rustic.',
+        bounceBack: 'Most confident you\'ve ever been about a kitchen disaster?',
+        callback: 'Careful, it might bend the knife.',
+        vibe: 'Funny',
+        context: 'Pub/Friends',
+        peoplePlaces: 'Sunday Lunch',
+        runningBit: 'Kitchen Hubris',
+        fieldStatus: 'landed',
+        srs: { intervalDays: 7, ease: 2.5, nextReview: Date.now() + 5 * 86400000, reps: 2 },
+        isExample: true
+      }
+    ];
+
+    let appData = null;
+
+    function createDefaultData() {
+      return {
+        schemaVersion: 2,
+        stories: JSON.parse(JSON.stringify(STARTER_STORIES)),
+        homework: [],
+        quips: [
+          { id: 'q-1', text: 'Minor logistical hiccup, really.', tag: 'Understatement', source: 'Model', fieldStatus: 'untested', createdAt: Date.now() },
+          { id: 'q-2', text: 'We\'ve got to stop meeting like this—the neighbours will talk.', tag: 'Bumping In', source: 'Model', fieldStatus: 'untested', createdAt: Date.now() },
+          { id: 'q-3', text: 'I\'m running purely on spite and oat milk.', tag: 'Playground', source: 'Model', fieldStatus: 'untested', createdAt: Date.now() },
+          { id: 'q-4', text: 'Chlorine is basically my signature scent now.', tag: 'Swim Lessons', source: 'Model', fieldStatus: 'untested', createdAt: Date.now() }
+        ],
+        mutedScenarios: [],
+        customPacks: [],
+        stats: {
+          reps: 0, totalResponseSec: 0, timedReps: 0, streakDays: 1,
+          lastActiveDate: new Date().toISOString().slice(0, 10),
+          weaknesses: { 'Wordy': 0, 'Got defensive': 0, 'Explained the joke': 0, 'Too polite/safe': 0, 'Tried too hard': 0 }
+        },
+        settings: { theme: 'light', apiKey: '', sounds: true, readAloud: false }
+      };
+    }
+
+    function migrateToV2(raw) {
+      if (!raw || typeof raw !== 'object') return createDefaultData();
+      const base = createDefaultData();
+      const rawStories = Array.isArray(raw.stories) ? raw.stories : base.stories;
+      const stories = rawStories.map(s => ({
+        id: s.id || ('st-' + Date.now() + Math.random().toString(36).slice(2, 5)),
+        title: s.title || 'Untitled',
+        snapshot: s.snapshot || (s.title ? s.title.split(' ').slice(0, 3).join(' ') : ''),
+        hook: s.hook || '',
+        beats: Array.isArray(s.beats) ? s.beats : [],
+        punchline: s.punchline || '',
+        bounceBack: s.bounceBack || '',
+        callback: s.callback || '',
+        vibe: s.vibe || 'Funny',
+        context: s.context || 'Pub/Friends',
+        peoplePlaces: s.peoplePlaces || (Array.isArray(s.tags) ? s.tags.join(', ') : ''),
+        runningBit: s.runningBit || '',
+        photoDataUrl: s.photoDataUrl || '',
+        fieldStatus: s.fieldStatus || 'untested',
+        srs: s.srs || { intervalDays: 1, ease: 2.5, nextReview: Date.now(), reps: 0 },
+        isExample: Boolean(s.isExample)
+      }));
+
+      const quips = Array.isArray(raw.quips) ? raw.quips.map(q => ({
+        id: q.id || ('q-' + Date.now()),
+        text: q.text || '',
+        tag: q.tag || 'General',
+        source: q.source || 'You',
+        fieldStatus: q.fieldStatus || 'untested',
+        createdAt: q.createdAt || Date.now()
+      })) : base.quips;
+
+      return {
+        schemaVersion: 2,
+        stories,
+        homework: Array.isArray(raw.homework) ? raw.homework : [],
+        quips,
+        mutedScenarios: Array.isArray(raw.mutedScenarios) ? raw.mutedScenarios : [],
+        customPacks: Array.isArray(raw.customPacks) ? raw.customPacks : [],
+        stats: {
+          reps: raw.stats?.reps ?? raw.stats?.repsCompleted ?? 0,
+          totalResponseSec: raw.stats?.totalResponseSec ?? raw.stats?.totalResponseSeconds ?? 0,
+          timedReps: raw.stats?.timedReps ?? raw.stats?.timedRepsCount ?? 0,
+          streakDays: raw.stats?.streakDays || 1,
+          lastActiveDate: raw.stats?.lastActiveDate || new Date().toISOString().slice(0, 10),
+          weaknesses: { ...base.stats.weaknesses, ...(raw.stats?.weaknesses || {}) }
+        },
+        settings: { ...base.settings, ...(raw.settings || {}) }
+      };
+    }
+
+    function loadData() {
+      try {
+        let found = null;
+        for (const k of COMPAT_KEYS) {
+          const val = localStorage.getItem(k);
+          if (val) { found = JSON.parse(val); break; }
+        }
+        appData = found ? migrateToV2(found) : createDefaultData();
+      } catch (e) {
+        appData = createDefaultData();
+      }
+      applyTheme(appData.settings.theme);
+      saveData();
+    }
+
+    function saveData() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); } catch (e) {}
+    }
+
+    function applyTheme(theme) {
+      const html = document.documentElement;
+      const meta = document.getElementById('themeColorMeta');
+      if (theme === 'dark') {
+        html.classList.add('dark');
+        meta.setAttribute('content', '#151412');
+      } else {
+        html.classList.remove('dark');
+        meta.setAttribute('content', '#FAF8F5');
+      }
+    }
+
+    // =========================================================================
+    // 2. SUBTLE SYNTHESIZED TACTILE UI SOUNDS (WEB AUDIO API)
+    // =========================================================================
+    let audioCtx = null;
+    function playTone(type = 'tick') {
+      if (!appData?.settings?.sounds) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+        if (type === 'tick') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(300, now + 0.035);
+          gain.gain.setValueAtTime(0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+          osc.start(now);
+          osc.stop(now + 0.04);
+        } else if (type === 'chime') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(587.33, now); // D5
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        }
+      } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window._toastT);
+      window._toastT = setTimeout(() => t.classList.add('hidden'), 2300);
+    }
+
+    // =========================================================================
+    // 3. GEMINI API HELPER (EXPONENTIAL BACKOFF)
+    // =========================================================================
+    async function callGemini(prompt, systemInstruction, jsonSchema = null) {
+      const apiKey = appData?.settings?.apiKey || "";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+      const payload = {
+        contents: [{ parts: [{ text: prompt }] }],
+        systemInstruction: { parts: [{ text: systemInstruction }] }
+      };
+      if (jsonSchema) {
+        payload.generationConfig = { responseMimeType: "application/json", responseSchema: jsonSchema };
+      }
+      const delays = [1000, 2000, 4000];
+      for (let i = 0; i <= delays.length; i++) {
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error('Empty');
+          return jsonSchema ? JSON.parse(text) : text;
+        } catch (err) {
+          if (i < delays.length) await new Promise(r => setTimeout(r, delays[i]));
+          else throw err;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 4. WEB SPEECH DICTATION & READ ALOUD
+    // =========================================================================
+    let activeRecognition = null;
+    let activeMicBtnId = null;
+
+    function toggleDictation(targetInputId, btnId, onResultCb = null) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return showToast('Voice dictation not supported in this browser.');
+      if (activeRecognition) { activeRecognition.stop(); return; }
+
+      playTone('tick');
+      const rec = new SR();
+      rec.lang = 'en-AU';
+      rec.interimResults = false;
+      activeRecognition = rec;
+      activeMicBtnId = btnId;
+      document.getElementById(btnId)?.classList.add('mic-recording');
+
+      rec.onresult = (e) => {
+        const transcript = e.results[0][0].transcript;
+        if (targetInputId) {
+          const el = document.getElementById(targetInputId);
+          if (el) el.value = el.value ? (el.value + ' ' + transcript) : transcript;
+        }
+        if (onResultCb) onResultCb(transcript);
+      };
+      rec.onerror = () => showToast('Mic capture stopped.');
+      rec.onend = () => {
+        document.getElementById(activeMicBtnId)?.classList.remove('mic-recording');
+        activeRecognition = null;
+        activeMicBtnId = null;
+      };
+      rec.start();
+    }
+
+    function toggleReadAloud() {
+      appData.settings.readAloud = !appData.settings.readAloud;
+      saveData();
+      playTone('tick');
+      updateReadAloudUI();
+      showToast(appData.settings.readAloud ? 'Read Aloud ON' : 'Read Aloud OFF');
+    }
+
+    function updateReadAloudUI() {
+      const btn = document.getElementById('stageReadAloudBtn');
+      if (!btn) return;
+      btn.classList.toggle('text-accent', appData.settings.readAloud);
+      btn.classList.toggle('dark:text-accent-dark', appData.settings.readAloud);
+    }
+
+    function speakText(text) {
+      if (!appData?.settings?.readAloud || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text.replace(/"/g, ''));
+      const voices = window.speechSynthesis.getVoices();
+      const preferred = voices.find(v => /en-(GB|AU)/i.test(v.lang)) || voices.find(v => /en/i.test(v.lang));
+      if (preferred) u.voice = preferred;
+      u.rate = 1.02;
+      window.speechSynthesis.speak(u);
+    }
+
+    // =========================================================================
+    // 5. 85+ HAND-CRAFTED ZERO-CLICHÉ UK/AUSSIE SCENARIOS
+    // =========================================================================
+    const RAW_SCENARIOS = [
+      // SWIM LESSONS (8)
+      ['sw1','volley','Swim Lessons','Saturday 8:30 AM, humid indoor pool deck. Another parent sighs watching the kids refuse to put their faces in.','"Mine\'s basically treating this like a spa day."','"Fair play, they\'ve got their priorities sorted."','"At least yours is dry—mine just drank half the lane."','"Honestly, I\'d rather be floating too. How many terms have you been at it?"','Deadpan agreement with the kid\'s logic beats complaining.'],
+      ['sw2','volley','Swim Lessons','Poolside bench. It is 32°C inside and you\'re both sweating in winter jumpers.','"I always forget it\'s tropical in here."','"Lovely sauna, shame about the acoustics."','"Yeah, I\'ve lost two kilos just sitting on this bench."','"Every single week. You\'d think we\'d learn—how\'s yours going with the kicking?"','Dry understatement about the heat builds instant poolside rapport.'],
+      ['sw3','volley','Swim Lessons','The instructor yells "Big arms!" and your kid immediately sinks like a stone. Another parent laughs softly.','"Future Olympian, clearly."','"We\'re aiming more for \'doesn\'t panic in a puddle.\'"','"Look, they\'re great at the underwater part, just not the coming-up part."','"Strong start, right? Yours looks way more coordinated than mine."','Self-deprecating parent humour lands every time.'],
+      ['sw4','volley','Swim Lessons','Post-lesson change room chaos. Another parent is wrestling a damp toddler into a hoodie.','"This part is definitely the real workout."','"Honestly, getting wet arms into sleeves should be an Olympic event."','"Yeah, I need a nap after this and I didn\'t even swim."','"Brutal. Bribe of choice afterwards—babycino or chips?"','Naming the shared micro-struggle + offering an easy follow-up.'],
+      ['sw5','volley','Swim Lessons','You both smell aggressively of chlorine at 9:15 AM in the café next door.','"Think anyone can tell where we\'ve been?"','"Chlorine is basically my signature scent now."','"Yeah, nothing says weekend luxury like damp socks and pool smell."','"Dead giveaway. Did yours at least earn the post-swim hash brown?"','Mock-posh framing ("signature scent") is classic dry wit.'],
+      ['sw6','volley','Swim Lessons','A kid splashes a massive wave straight onto your shoes. Their parent winces.','"Oh, sorry—direct hit!"','"No stress, these shoes were due a rinse anyway."','"All good—if I leave here dry, I feel like I didn\'t get my money\'s worth."','"Honestly, refreshing in this heat. They\'ve got a solid kick on them!"','Warm deflection immediately removes the other parent\'s guilt.'],
+      ['sw7','volley','Swim Lessons','Watching the 3-year-olds cling to the instructor like koalas.','"Those teachers deserve a medal."','"Honestly, they\'re basically hostage negotiators in rashies."','"Yeah, I couldn\'t do six hours of that without losing my voice by ten."','"Absolute saints. How long did it take yours to let go of the wall?"','Vivid, accurate rebranding ("hostage negotiators in rashies").'],
+      ['sw8','volley','Swim Lessons','You arrive 2 minutes late holding two odd flip-flops and a goggles tangle.','"Smooth morning?"','"Just a minor logistical hiccup. Mostly nailed it."','"Look, we\'re here and everyone\'s wearing bathers—I\'m calling it a win."','"Chaos from 6am. Tell me your morning was calmer than mine?"','Understating obvious chaos shows relaxed confidence.'],
+
+      // PLAYGROUND (8)
+      ['pg1','volley','Playground','8:15 AM Saturday. Another parent is clutching a massive coffee, staring blankly at the swings.','"What time did your alarm go off today?"','"Quarter to six. Practically a lie-in."','"5:40. I\'ve already negotiated two banana disputes."','"5:45—running purely on spite and oat milk. You get any sleep?"','Dry understatement turns early-morning misery into an instant bond.'],
+      ['pg2','volley','Playground','Two toddlers ignore a $200k playground to fight over one muddy stick.','"Why do we even buy them toys?"','"To be fair, it is a remarkably well-balanced stick."','"Next Christmas I\'m just wrapping a cardboard box and a twig."','"Peak engineering right there. What\'s the weirdest non-toy yours loves?"','Mock-serious appreciation of a dumb object is effortless British wit.'],
+      ['pg3','volley','Playground','A nearby kid melts down because their cracker snapped in half. Another parent catches your eye.','"Tough crowd this morning."','"A snapped cracker is a serious breach of contract."','"Yeah, the Yelp review for today\'s service is going to be brutal."','"Absolute chaos. We had a blue-cup crisis earlier—yours holding up?"','Applying adult legal/review language to toddler drama.'],
+      ['pg4','volley','Playground','Another kid flicks sand straight onto your trainers. Their parent looks mortified.','"Oh gosh, I\'m so sorry!"','"Don\'t worry, I\'ve been meaning to exfoliate my shoes."','"All good—if I leave without half a beach in my socks, I feel robbed."','"Honestly an upgrade on these shoes. How\'s your morning going?"','Zero-friction warmth makes you immediately likeable.'],
+      ['pg5','volley','Playground','Pushing a swing for the 400th consecutive time. Parent next to you is doing the exact same.','"Good arm workout, at least."','"Really toning the triceps. Might skip the gym this decade."','"Yeah, if I stop for three seconds I\'m getting a formal complaint."','"Right? \'Higher!\' is going to haunt my dreams. How old\'s yours?"','Dry exaggeration about a repetitive chore.'],
+      ['pg6','volley','Playground','Ice cream van music starts playing two streets away. Both kids freeze.','"Uh oh... we\'re in trouble."','"Quick, tell them it\'s the broccoli van."','"Look, it\'s 10am—if we call it dairy, it counts as breakfast."','"We\'re outnumbered. Shall we cave together so neither of us looks weak?"','Classic conspiracy-with-a-stranger humour.'],
+      ['pg7','volley','Playground','Your kid hands a random parent a half-eaten sultana.','"Oh, thank you—very generous!"','"Careful, that\'s a high-value currency."','"Don\'t eat it, that\'s been in a pocket since Tuesday."','"Haha, you\'ve officially been accepted into the tribe. Sorry about that!"','Quick protective joke keeps it light and warm.'],
+      ['pg8','volley','Playground','It starts drizzling, yet none of the kids want to leave.','"Think we\'re getting rained out?"','"Glorious if you\'re a duck."','"Kids don\'t care—we\'re the only ones soft enough to mind."','"Classic. Five-minute warning or are you braving it out?"','Short, dry weather pivot that avoids boring small talk.'],
+
+      // DAYCARE (6)
+      ['dc1','volley','Daycare','8:45 AM drop-off. You both step out of the gate looking like you just survived a marathon.','"Another smooth handover?"','"Minimal tears. Mostly from me."','"Yeah, only took two bribes and a tactical distraction."','"Barely escaped. Straight to coffee or straight to work?"','Tiny self-deprecation beats a stiff "Yep, good!"'],
+      ['dc2','volley','Daycare','Signing in at the iPad. Another parent\'s kid is wearing a superhero cape and gumboots in summer.','"Strong outfit choice today."','"I\'ve stopped fighting the wardrobe battles. Pick your hills."','"Look, they\'re clothed and in the building—that\'s a 10/10 morning."','"Honestly, I respect the confidence. Mine insisted on odd socks."','Validating the kid\'s chaos makes parents relax instantly.'],
+      ['dc3','volley','Daycare','Pick-up time. Your kid walks out covered in blue paint and dried pasta.','"Looks like a productive day."','"Very avant-garde. Might frame the t-shirt."','"Yeah, I\'m just glad it\'s washable—mostly."','"Love it. Yours get into the glitter too, or did you get lucky?"','Art-gallery vocabulary for mess.'],
+      ['dc4','volley','Daycare','The dreaded "Gastro notice" is taped to the front door. Another parent reads it beside you.','"Well... that\'s a lovely sign to see."','"Nothing says Friday like a mild sense of dread."','"Brilliant. Time to stock up on dry toast and hope for the best."','"Brutal timing. You guys managed to dodge the last round?"','Shared dry dread is peak parent camaraderie.'],
+      ['dc5','volley','Daycare','Both of you are searching the lost-property basket for one specific water bottle.','"The Bermuda Triangle of drink bottles."','"I\'ve funded half this basket over the last year."','"Honestly, I\'m just here to adopt whichever bottle looks cleanest."','"Total mystery where they go. What colour are we hunting?"','Playful exaggeration on a universal annoyance.'],
+      ['dc6','volley','Daycare','Two parents awkwardly holding the double-security gate open for each other.','"After you—tricky lock on this one."','"Feels like breaking out of a minimum-security prison."','"Cheers—my daily intelligence test passed."','"Appreciate it! Have a good one."','Light observation about a shared physical quirk.'],
+
+      // ELEVATOR / LOBBY (7)
+      ['el1','volley','Elevator/Lobby','Someone holds the lift door when you\'re 15 feet away, forcing the awkward half-jog.','"Made it! Just in time."','"Cheers—nice to get my cardio done before ten."','"Legend. Nothing humbles you faster than the polite lift jog."','"Appreciate it—marathon training sorted. Going all the way up?"','Naming the universal micro-embarrassment.'],
+      ['el2','volley','Elevator/Lobby','You accidentally press the floor you\'re already on. A stranger notices.','"Not quite ready to leave yet?"','"Just testing the buttons. Quality control."','"Clearly not operating at full capacity today."','"Brain\'s still buffering. Which floor are you aiming for?"','Owning a tiny blunder with zero defensiveness.'],
+      ['el3','volley','Elevator/Lobby','Silent 12-floor ride. Colleague glances at the pouring rain outside.','"Bit miserable out there."','"Glorious if you\'re a duck."','"Really makes you question why we don\'t live somewhere dry."','"Classic. Good excuse to stay near the coffee machine—busy week?"','A 5-word twist upgrades standard weather talk.'],
+      ['el4','volley','Elevator/Lobby','You step into a packed lift holding a massive cardboard box.','"Got your hands full!"','"Just a light snack for the desk."','"If I drop this, we\'re all going down together."','"Barely clinging on—hopefully not trapping you for long?"','Deadpan understatement against an obvious visual.'],
+      ['el5','volley','Elevator/Lobby','The lift stops at every single floor on the way up, with nobody getting in.','"Ghost ride today."','"Just taking the scenic route."','"Someone\'s clearly playing a prank on floor three."','"Brutal. At least it gives us time to catch up—good morning so far?"','Dry framing of a minor delay.'],
+      ['el6','volley','Elevator/Lobby','You and a neighbour both swipe your building fobs at the exact same second and it beeps angrily.','"Bit temperamental today."','"I think we just confused it into an early retirement."','"Clearly wants us to take the stairs."','"After you—you look like you\'ve got the magic touch."','Personifying a stubborn machine.'],
+      ['el7','volley','Elevator/Lobby','Stepping out of the lift on Monday at 8:58 AM with someone carrying two coffees.','"Double-fisting already?"','"Purely medicinal."','"One\'s for me, one\'s for my will to live."','"Smart move—big Monday ahead?"','Two-word deadpan ("Purely medicinal") is gold.'],
+
+      // COFFEE / WALKS (8)
+      ['cw1','volley','Coffee/Walks','Walking a park loop, you pass the exact same neighbour for the second time in 10 minutes.','"Fancy seeing you again!"','"We\'ve got to stop meeting like this—the neighbours will talk."','"Promise I\'m not following you, just zero imagination with routes."','"Round two! You\'re beating my pace—how many laps?"','Light cliché delivered deadpan works great in a 3-second pass.'],
+      ['cw2','volley','Coffee/Walks','A tiny fluffy dog barks furiously at you. The owner pulls it back sheepishly.','"Sorry! He thinks he\'s a Rottweiler."','"To be fair, he\'s got me fairly rattled."','"Respect the confidence. Big energy for a fella that size."','"Definitely running the street. What\'s the security guard\'s name?"','Validating the tiny dog\'s ego delights every dog owner.'],
+      ['cw3','volley','Coffee/Walks','You wave at someone across the street who was waving behind you. They walk past smiling.','"Bit of a crossed wire there!"','"Just running an aggressive friendliness campaign."','"Mate, I\'m just glad I didn\'t commit to a hug."','"My bad—I\'ll pretend I was stretching. Good walk?"','Leaning into the cringe with mock-professionalism.'],
+      ['cw4','volley','Coffee/Walks','The awkward left-right footpath shuffle with a stranger.','"Oops, after you!"','"Shall we call it a draw and swap coats?"','"Think we just invented a new dance move."','"Love a spontaneous waltz. Enjoy the walk!"','Playful acknowledgment turns friction into a smile.'],
+      ['cw5','volley','Coffee/Walks','Barista asks if you want a receipt for a $5 flat white.','"Receipt with that?"','"No thanks, not brave enough to audit my coffee spending."','"Nah, I prefer to stay in denial."','"All good, cheers—busy morning behind the machine?"','Self-deprecating throwaway line that doesn\'t hold up the queue.'],
+      ['cw6','volley','Coffee/Walks','Barista says "Enjoy your coffee!" and you reflexively say "You too!"','"Haha, thanks—I\'ll try!"','"Right, I\'ll just never come back here again."','"Every single time. Clearly on autopilot."','"Classic—hope you actually get a break soon!"','Laughing at your own autopilot slip.'],
+      ['cw7','volley','Coffee/Walks','Standing in a painfully slow weekend café queue with a stranger.','"This line hasn\'t moved an inch."','"I think we\'re actually going backwards."','"We\'ll be eligible for a senior\'s discount by the time we order."','"Brutal. Usually worth the wait here?"','Shared minor inconvenience is the easiest stranger opener.'],
+      ['cw8','volley','Coffee/Walks','You pull firmly on a café door that clearly says PUSH. Customer behind you chuckles.','"Tricky door, that one."','"Just checking the hinges. Looks solid."','"Clearly I need this coffee more than I thought."','"Not my finest moment—after you!"','Calm deadpan recovery beats blushing.'],
+
+      // BUMPING IN (7)
+      ['bi1','volley','Bumping In','You say goodbye to an acquaintance in the supermarket, then immediately meet them again in the pasta aisle.','"Oh! Hello again!"','"One of us has to reverse out. It\'s the law."','"Okay, now it\'s awkward—might as well do the shop together."','"Clearly same dinner plan. What\'s on the menu?"','Calling out the unwritten social rule.'],
+      ['bi2','volley','Bumping In','Running into a coworker on Sunday morning while wearing your scruffiest tracksuit.','"Almost didn\'t recognise you without a lanyard!"','"This is my weekend disguise. Clearly failing."','"Please don\'t report this outfit to HR on Monday."','"Caught me in full goblin mode. What\'s got you up early?"','Light self-deprecation beats explaining your clothes.'],
+      ['bi3','volley','Bumping In','Someone greets you warmly, and you have completely blanked on their name.','"Hey! Great to see you, how\'ve you been?"','"Really well—though I\'ll be painfully honest, my brain\'s binned your name for a second."','"So good to see you! Save me early—my mind\'s gone blank on your name."','"Great to see you! Remind me of your name before I bluff it—what\'s new?"','Cheeky honesty beats sweating through a 5-minute bluff.'],
+      ['bi4','volley','Bumping In','Bumping into a friend outside a bakery while holding a suspiciously huge box of pastries.','"Hosting a party or just a big Tuesday?"','"Purely medicinal amount of croissants."','"Don\'t ask questions you don\'t want the honest answer to."','"Strict carb-loading for afternoon emails. Grabbing lunch nearby?"','Mock-defensiveness lands an instant laugh.'],
+      ['bi5','volley','Bumping In','You bump into a neighbour at the hardware store holding a tiny screw and a bewildered expression.','"Big DIY weekend?"','"Just pretending I know what I\'m doing in aisle four."','"Yeah, about twenty minutes away from calling a professional."','"Attempting a shelf—pray for my drywall. What are you fixing?"','Relatable incompetence is universally charming.'],
+      ['bi6','volley','Bumping In','Bumping into someone at the airport gate you haven\'t seen in months.','"Small world! Where are you off to?"','"Escaping the weather—you?"','"Hopefully somewhere my luggage actually arrives."','"No way! Heading to [Place]—please tell me you\'re on the same flight?"','Quick, light travel quip.'],
+      ['bi7','volley','Bumping In','Running into a mate leaving the gym while you\'re walking out of a burger shop.','"Well, this is an awkward contrast."','"It\'s called balance. I\'m covering the recovery side."','"Look, someone has to keep the local economy moving."','"Haha, you\'re making me look bad—good session?"','Agreeing with the contrast playfully.'],
+
+      // LONG TIME NO SEE (5)
+      ['lt1','volley','Long Time No See','Running into an old friend you haven\'t seen in three years.','"Oh my god, it\'s been ages! What\'s new?!"','"Mostly aged gracefully and developed strong opinions about dishwashers."','"Same person, slightly worse knees. How\'s life treating you?"','"Where do you start with three years? Give me your 30-second highlight reel first."','Understating three years removes the pressure to sound impressive.'],
+      ['lt2','volley','Long Time No See','Wrapping up a quick chat with someone you haven\'t seen in a year.','"We really need to catch up properly soon!"','"Absolutely—let\'s not let another eighteen months slip by."','"100%. Let\'s actually put it in the calendar before we become ghosts again."','"For sure—I\'ll text you this week with dates. Same number?"','Poking fun at the "let\'s catch up" trope makes you seem genuine.'],
+      ['lt3','volley','Long Time No See','An old family friend sees you after a long gap.','"Look at you! You haven\'t changed a bit."','"Good lighting in here, isn\'t it?"','"Very kind—I\'ll keep standing in this exact spot."','"I\'ll take that and run. How\'s everyone on your side?"','Deflecting a compliment with dry humility.'],
+      ['lt4','volley','Long Time No See','Bumping into an ex-colleague from two jobs ago.','"Do you miss the old place at all?"','"Like a mild rash, occasionally."','"Miss the people, definitely don\'t miss the Tuesday 8am stand-ups."','"Parts of it! Are you still surviving there or moved on?"','Dry, diplomatic honesty.'],
+      ['lt5','volley','Long Time No See','Seeing an old uni mate who now has a very serious job title.','"Still causing trouble?"','"Strictly between 9 and 5 now."','"Retired from trouble—bedtime\'s 9:30 these days. You?"','"Mostly keeping houseplants alive. Still living locally?"','Playful contrast with your younger self.'],
+
+      // WORK (7)
+      ['wk1','volley','Work','Monday 9:05 AM in the office kitchen. Coworker pours a massive mug.','"How was your weekend?"','"Alarmingly short. Blink and it was gone."','"Great until 6pm Sunday when reality kicked in. Yours?"','"Solid mix of nothing and chores. Get up to anything good?"','Crisp, relatable phrasing beats "Good, you?"'],
+      ['wk2','volley','Work','A 45-minute meeting ends after covering a two-line Slack message.','"Well... that was a meeting."','"Really achieved a lot of talking about achieving things."','"Definitely could\'ve been a three-word email, but comfy chairs."','"Masterpiece of calendar-filling. Coffee to recover?"','Dry corporate understatement.'],
+      ['wk3','volley','Work','Your Wi-Fi dies mid-presentation. You reconnect 4 minutes later.','"Welcome back—we lost you there!"','"Apologies, thought I\'d add dramatic suspense to slide four."','"Sorry team, my router thought I\'d talked enough."','"Surprise cliffhanger. Hopefully I froze in a flattering pose?"','Fast, unflappable recovery.'],
+      ['wk4','volley','Work','Coworker spots your colour-coded spreadsheet.','"Bit of a spreadsheet addict, are we?"','"I prefer \'visual storyteller,\' thanks."','"If it\'s not colour-coded, does the project even exist?"','"My one tiny shred of control. You more of a sticky-notes person?"','Rebranding a nerdy habit with a posh title.'],
+      ['wk5','volley','Work','Someone asks "So, what do you do?" at a work mixer.','"So, what do you actually do here?"','"Mostly send emails that start with \'just circling back.\'"','"I do [Role], which sounds way fancier than it is. You?"','"I\'m in [Team]—mostly translating jargon. Which crew are you with?"','Self-aware twist invites a warmer chat.'],
+      ['wk6','volley','Work','Friday 4:30 PM, someone sends a "Quick question!" Slack message.','"Quick question before you log off?"','"Define \'quick\'—we talking 30 seconds or a new career?"','"Sure, as long as it doesn\'t involve a spreadsheet."','"Hit me—though my brain\'s already at the pub."','Playful boundary-setting with warmth.'],
+      ['wk7','volley','Work','Office kitchen: someone brings in leftover birthday cake at 10 AM.','"Too early for cake?"','"Technically it\'s flour and eggs—basically a pancake."','"I don\'t need that kind of negativity on a Wednesday."','"Never too early. Whose birthday are we celebrating?"','Mock-logical justification ("basically a pancake").'],
+
+      // PUB / FRIENDS (8)
+      ['pf1','volley','Pub/Friends','A friend subtly brags at brunch about their 5 AM cold-plunge routine.','"Honestly, waking up at 5am has changed my life."','"Sounds awful. I\'m thrilled for you."','"If I see 5am it\'s either a flight or a fire. Respect though."','"Fair play, I could never. How long till you stopped hating everyone?"','Deadpan contrast ("Sounds awful. Thrilled for you.").'],
+      ['pf2','volley','Pub/Friends','Your friend arrives 20 minutes late holding a fresh iced coffee.','"Sorry I\'m late, traffic was brutal!"','"Yes, the coffee queue looked practically gridlocked."','"Bold move bringing physical evidence of the detour."','"All good—I ordered a starter out of spite. How\'s the week?"','Pointing out the contradiction with a smile.'],
+      ['pf3','volley','Pub/Friends','Group has spent 15 minutes saying "I\'m easy" about where to eat.','"Honestly, I don\'t mind—wherever!"','"Right, I\'m declaring martial law. We\'re getting Thai."','"One more \'I\'m easy\' and we\'re eating at a petrol station."','"Adult in the room: tacos or ramen, three seconds."','Mock-authoritarian decisiveness breaks the deadlock.'],
+      ['pf4','volley','Pub/Friends','A mate teases you for talking too much about your new coffee grinder.','"You talk about that grinder like it\'s your firstborn."','"To be fair, it\'s never once answered back."','"Don\'t knock it till you taste the crema."','"Guilty—total snob now. What\'s your current nerd-out?"','Agree & escalate beats getting defensive.'],
+      ['pf5','volley','Pub/Friends','Friend hears you order an oat decaf flat white.','"Oat decaf? Why not just drink warm water?"','"I like the theatre of coffee without the palpitations."','"I\'m fragile—one real espresso and I\'ll alphabetise your bookshelf."','"Fair roast. What are you having, triple-shot rocket fuel?"','Playful self-awareness wins with zero friction.'],
+      ['pf6','volley','Pub/Friends','Mate teases you for always arriving 10 minutes early.','"Of course you\'re here—do you camp outside?"','"Someone has to secure the good table while you live on the edge."','"Gives me ten minutes to silently judge everyone\'s timekeeping."','"Early bird gets the booth. How do you always cut it to the second?"','Flipping a quirk into mock-heroism.'],
+      ['pf7','volley','Pub/Friends','At a friend\'s BBQ, your mutual friend walks off leaving you with a stranger.','"Haha, looks like we\'ve been abandoned."','"Suppose we\'re legally required to become best mates now."','"Left in the small-talk arena. How do you know the host?"','"Straight under the bus. I\'m [Name]—how\'d you get roped in?"','Playfully naming the awkward handoff.'],
+      ['pf8','volley','Pub/Friends','You wear a slightly bold new jacket and a friend notices immediately.','"Alright—big night out or joining a boyband?"','"Auditions are at seven, wish me luck."','"Just trying to raise the average in this group."','"Took a risk—working or burn the receipt?"','Stepping straight into their joke shows high confidence.'],
+
+      // KIDS' PARTY & WAITING ROOM (6)
+      ['kp1','volley','Kids\' Party','Standing near the trestle table at a chaotic 4-year-old\'s birthday party.','"Loudest room in the postcode, this."','"My ears are ringing, but the fairy bread is top-tier."','"Give it twenty minutes till the sugar crash hits—then it\'s a warzone."','"Absolute sensory overload. Which one\'s yours in the chaos?"','Dry observation + easy parent opener.'],
+      ['kp2','volley','Kids\' Party','You\'re both hovering over the kids\' snack table eating cold sausage rolls.','"Technically these are for the kids."','"Just doing a quick quality-control check."','"Look, I\'m not letting a good sausage roll go to waste."','"Don\'t tell the host. You surviving the noise?"','Shared tiny guilt makes instant allies.'],
+      ['kp3','volley','Kids\' Party','A hired magician\'s trick goes slightly wrong and a kid yells "I saw it!"','"Tough crowd for magic."','"Four-year-olds are basically tiny hecklers."','"Never work with kids or animals—guy\'s earning his fee today."','"Brutal audience. You guys know the birthday family from daycare?"','Dry sympathy for the performer.'],
+      ['wr1','volley','Waiting Room','Doctor\'s waiting room, running 40 minutes behind. Someone glances at the 2019 magazine.','"Running a bit behind today, aren\'t they?"','"At least I\'m finally catching up on 2019 celebrity gossip."','"Yeah, I\'m about to start charging them rent for this chair."','"Classic. Hopefully nothing too dramatic bringing you in?"','Dry humour about a shared wait.'],
+      ['wr2','volley','Waiting Room','Mechanic\'s waiting room. The TV is muted on daytime infomercials.','"Thrilling TV in here."','"Really considering buying that mop, to be honest."','"Nothing passes the time like silent blender commercials."','"Peak entertainment. Big job on the car or just a service?"','Absurd sincerity about boring TV.'],
+      ['wr3','volley','Waiting Room','Airport gate, boarding delayed another 45 minutes. Stranger beside you sighs.','"Here we go again."','"Minor logistical hiccup, really."','"At this rate we\'ll be best mates by the time we board."','"Brutal. Heading home or escaping somewhere nice?"','Classic understatement + warm pivot.'],
+
+      // THREAD PULLING (8)
+      ['tp1','thread','Coffee/Walks','Tap a thread (rain · waiting · oat milk) and riff in 5s.','"We tried that new café on Sunday, stood in the rain for 20 minutes, and they\'d run out of oat milk."','"Twenty minutes in the rain for cow\'s milk? Grounds for a royal commission."','"Nothing humbles a weekend like queuing in the rain for disappointment."','"Brutal—was the coffee at least good, or pure regret?"','Latch onto one vivid detail instead of responding to the whole sentence.'],
+      ['tp2','thread','Pub/Friends','Tap a thread (Sunday · wardrobe · leftover screws).','"Spent my whole Sunday assembling a wardrobe and now I have three leftover screws."','"Three leftover screws just means you\'re more efficient than IKEA."','"Ah, the classic \'spare parts\'—just don\'t lean on it."','"Dangerous game. Still speaking to whoever helped you build it?"','Pick the funniest micro-detail ("three leftover screws").'],
+      ['tp3','thread','Work','Tap a thread (5am · airport · wrong terminal).','"Got to the airport at 5am this morning and realised I was at the wrong terminal."','"Nothing wakes you up faster than an unscheduled sprint."','"Honestly, 5am brains shouldn\'t be trusted with logistics."','"Nightmare—did you make the flight or are we talking full meltdown?"','Zoom into the 5am logic or the sprint.'],
+      ['tp4','thread','Playground','Tap a thread (toddler · lollipops · half a mullet).','"Tried to get my toddler a haircut yesterday and it ended in two lollipops and half a mullet."','"Half a mullet is actually back in fashion—ahead of the curve."','"Two lollipops is a bargain for a partial haircut, honestly."','"Iconic. Did you leave it or go back for round two?"','Play off the "half a mullet" image.'],
+      ['tp5','thread','Pub/Friends','Tap a thread (sourdough · smoke alarm · twice).','"Tried baking sourdough last night and set off the smoke alarm twice."','"Nothing says artisanal like a visit from the fire brigade."','"Extra-crispy crust, bit of character."','"Classic—did it at least taste good, or strictly a doorstop?"','Escalate the smoke alarm detail lightly.'],
+      ['tp6','thread','Swim Lessons','Tap a thread (shark goggles · 8am · too fast).','"Bought him brand-new shark goggles and he refused to wear them because they looked too fast."','"Honestly, respect a kid who knows his own speed limit."','"Too fast is a very valid safety concern at 8am."','"Haha, brilliant logic. What did you end up negotiating?"','Treat the kid\'s absurd logic as totally reasonable.'],
+      ['tp7','thread','Work','Tap a thread (Zoom · 3 mins on mute · dog barking).','"Was giving a big update on Zoom, talked for three minutes on mute while my dog barked at a pigeon."','"Honestly, the dog probably made a stronger point."','"Three minutes on mute is a rite of passage—at least you looked passionate."','"Brutal. Did anyone tell you, or just let you mime?"','Playful teasing on the dog or the miming.'],
+      ['tp8','thread','Bumping In','Tap a thread (new gym · stairs · sore).','"Signed up for a new gym this week and now I can\'t walk down stairs properly."','"Nothing says peak health like walking like a penguin."','"Just tell people you\'re doing a very committed robot impression."','"Worth it though? Or already eyeing the cancellation form?"','Vivid visual comparison ("penguin").'],
+
+      // BOMB RECOVERY (6)
+      ['br1','bomb','Pub/Friends','You drop a dry pun at dinner. Total silence. One person blinks slowly.','[Awkward 3-second silence after your joke]','"Tough room. I\'ll see myself out."','"Right, I\'ll just quietly retire from comedy."','"Okay, that one sounded way better in my head—anyway, what were you saying?"','Acknowledging a flat joke calmly is often funnier than the original joke.'],
+      ['br2','bomb','Work','You make a cheeky comment in a meeting and realise nobody else is laughing.','[Polite blank stares around the table]','"Alright, noted—saving the material for Friday."','"And that\'s why they don\'t let me host the town hall."','"Fair enough, back to the actual numbers..."','Self-deprecation + instant move-on shows total composure.'],
+      ['br3','bomb','Playground','You make a sarcastic remark to a parent who takes it 100% literally.','"Oh really? I didn\'t know they did that!"','"Ah, sorry—terrible deadpan, I was completely making that up."','"My bad, my sarcasm font wasn\'t turned on."','"Haha, totally joking—clearly need to work on my delivery."','Warmly owning your deadpan prevents awkwardness.'],
+      ['br4','bomb','Pub/Friends','You start telling a story, lose the thread halfway, and realise it\'s going nowhere.','"...and yeah, anyway, so that happened."','"Moral of the story: absolutely nothing. Thanks for coming to my TED Talk."','"Look, it was thrilling if you were there."','"I promise I have better stories—your turn to save us."','Calling out your own rambling gets a genuine laugh.'],
+      ['br5','bomb','Bumping In','You go for a fist bump while they go for a handshake—awkward turkey-hand collision.','[Awkward hand-grab fumble]','"Paper beats rock. You win."','"Smooth. Let\'s never speak of that again."','"Strong start—how\'ve you been?"','Classic 4-word recovery ("Paper beats rock").'],
+      ['br6','bomb','Work','You wave enthusiastically at someone on Zoom who was actually adjusting their camera.','[They look confused]','"Just checking my hand still works."','"Aggressive friendliness—my brand."','"Anyway, good to see you!"','Quick, zero-shame deflection.'],
+
+      // CALLBACK PLANT (4)
+      ['cb1','callback','Pub/Friends','Turn 1 detail: Earlier they admitted they got chased by a swan. Now on Turn 4 they brag about horror movies.','"Honestly, I didn\'t even flinch once during the movie."','"Impressive—though let\'s see how you handle a swan."','"Brave in the cinema, different story near a pond."','"Fair play. Was there a swan in it, or were you safe?"','Callbacks reward listening and create instant inside jokes.'],
+      ['cb2','callback','Work','Turn 1 detail: Earlier they admitted 14,000 unread emails. Now they brag about holiday planning.','"I\'ve got the whole itinerary colour-coded by hour."','"Shame none of that energy made it to your inbox."','"As long as the boarding pass isn\'t buried under 14,000 emails."','"Love it—just don\'t let your inbox plan the flights."','Playful callback to an earlier confession.'],
+      ['cb3','callback','Playground','Turn 1 detail: Earlier they called their kid a "snack shark." Now the kid sprints toward the swings.','"Look at him go—full speed!"','"Someone must\'ve opened a packet of crackers over there."','"Careful, he\'s got the scent of a rice cake."','"Absolute rocket. Does he run on sultanas?"','Weaving back a phrase they used 5 minutes ago builds instant rapport.'],
+      ['cb4','callback','Swim Lessons','Turn 1 detail: Earlier you joked about the 32°C pool sauna. Now you step into the freezing carpark.','"Brrr, freezing out here!"','"Miss the sauna already, honestly."','"Quick, back inside before we thaw out."','"Brutal contrast—straight to the heater?"','Simple environmental callback closes the loop cleanly.'],
+
+      // DEADPAN & ESCALATE (6)
+      ['de1','deadpan','Work','Deadpan Understatement: You accidentally hit Reply All on a mildly sarcastic email to 80 people.','Colleague DMs: "Mate... did you just Reply All?"','"Just testing who\'s actually reading their emails."','"Thought I\'d spice up everyone\'s Friday. Updating LinkedIn now."','"Bold transparency initiative, wasn\'t it? How bad is it?"','Reframing a blunder as an intentional test.'],
+      ['de2','deadpan','Coffee/Walks','Deadpan Understatement: Paper grocery bag rips in the rain; eggs smash on the pavement.','Passerby: "Oh no, rough day?"','"Just making an ambitious street omelette."','"Really nailing this whole adulting thing today."','"Not my finest hour—at least the rain\'s washing it away."','Absurdly calm reframing.'],
+      ['de3','deadpan','Playground','Deadpan Understatement: Your toddler draws a permanent-marker mural on the white wall.','Partner freezes: "What happened?!"','"We\'ve gone for a more expressive feature wall."','"Banksy started somewhere—we might be sitting on a goldmine."','"Bold interior direction, right? Grab the magic eraser?"','Art/interior vocabulary lowers stress instantly.'],
+      ['de4','deadpan','Pub/Friends','Deadpan Understatement: Your flight was delayed 6 hours and they lost your bag.','Friend texts: "How was the flight?"','"Minor logistical hiccup. Wouldn\'t give it five stars."','"Scenic route. My bag\'s having a better holiday than me."','"Airline and I aren\'t on speaking terms. How\'s your week?"','The bigger the disaster, the smaller the words.'],
+      ['de5','deadpan','Pub/Friends','Agree & Escalate: A mate teases you for taking a photo of your brunch.','"Careful, it\'ll get cold before your followers see it."','"My mum demands proof I\'m eating vegetables."','"If I\'m paying twenty-five bucks for toast, it\'s getting a photoshoot."','"Fair call—phone\'s away. How\'s yours looking?"','Never defend; agree harder with a silly reason.'],
+      ['de6','deadpan','Bumping In','Agree & Escalate: You lock your keys in your car in the rain and call a mate for a lift.','Mate pulls up laughing: "How\'d you manage that?"','"Pure talent. Not everyone can pull it off in the rain."','"Just really wanted an excuse to hang out with you."','"Brain clocked off at 2pm. Coffee\'s on me."','Claiming "pure talent" for a silly mistake.']
+    ];
+
+    function getAllScenarios() {
+      const base = RAW_SCENARIOS.map(r => ({
+        id: r[0], drill: r[1], context: r[2], situation: r[3], line: r[4],
+        answers: { british: r[5], aussie: r[6], pivot: r[7] }, why: r[8]
+      }));
+      const custom = (appData.customPacks || []).flatMap(p => p.scenarios || []);
+      return [...base, ...custom].filter(s => !(appData.mutedScenarios || []).includes(s.id));
+    }
+
+    // =========================================================================
+    // 6. NAVIGATION & GENERIC SHEET HELPERS
+    // =========================================================================
+    let currentTab = 'today';
+
+    function switchTab(tabId) {
+      playTone('tick');
+      currentTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('tab-' + tabId).classList.remove('hidden');
+
+      document.querySelectorAll('.bottom-tab').forEach(b => {
+        const active = b.dataset.tab === tabId;
+        b.classList.toggle('text-accent', active);
+        b.classList.toggle('dark:text-accent-dark', active);
+        b.classList.toggle('text-subtle', !active);
+      });
+
+      if (tabId === 'today') renderTodayTab();
+      if (tabId === 'stories') renderStoriesTab();
+      if (tabId === 'banter') renderBanterTab();
+      if (tabId === 'vault') renderVaultTab();
+    }
+
+    function openGenericSheet(html) {
+      playTone('tick');
+      document.getElementById('genericSheetContent').innerHTML = html;
+      document.getElementById('genericSheet').classList.remove('hidden');
+    }
+
+    function closeGenericSheet() {
+      document.getElementById('genericSheet').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 7. TAB 1: TODAY
+    // =========================================================================
+    function renderTodayTab() {
+      const now = new Date();
+      document.getElementById('todayDateHeading').textContent = now.toLocaleDateString('en-AU', { weekday: 'long', month: 'long', day: 'numeric' });
+      const dueCount = appData.stories.filter(s => (s.srs?.nextReview || 0) <= Date.now()).length;
+      document.getElementById('todaySummaryLine').textContent = `${dueCount} ${dueCount === 1 ? 'story' : 'stories'} due · ${appData.stats.streakDays}-day streak`;
+
+      document.getElementById('hwHistoryBtn').textContent = `Recent seeds (${appData.homework.length})`;
+      renderHwHistory();
+
+      const topW = getTopWeakness();
+      document.getElementById('warmUpSubtitle').textContent = dueCount > 0
+        ? `${Math.min(2, dueCount)} due Blind Tell${dueCount > 1 ? 's' : ''}, followed by an adaptive banter rep${topW ? ` targeting "${topW}"` : ''}.`
+        : `All stories sharp. Jump straight into an adaptive 3-Turn Volley.`;
+    }
+
+    function saveHomework() {
+      const inp = document.getElementById('hwInput');
+      const text = inp.value.trim();
+      if (!text) return showToast('Jot or speak a quick moment first.');
+      playTone('chime');
+      appData.homework.unshift({
+        id: 'hw-' + Date.now(),
+        text,
+        dateStr: new Date().toLocaleDateString('en-AU', { month: 'short', day: 'numeric' }),
+        createdAt: Date.now(),
+        promoted: false
+      });
+      inp.value = '';
+      saveData();
+      renderTodayTab();
+      showToast('Moment kept.');
+    }
+
+    function toggleHwHistory() {
+      playTone('tick');
+      document.getElementById('hwHistoryList').classList.toggle('hidden');
+    }
+
+    function renderHwHistory() {
+      const el = document.getElementById('hwHistoryList');
+      if (appData.homework.length === 0) {
+        el.innerHTML = `<p class="text-xs text-subtle">No daily seeds logged yet.</p>`;
+        return;
+      }
+      el.innerHTML = appData.homework.slice(0, 8).map(h => `
+        <div class="flex items-start justify-between gap-3 text-xs py-1">
+          <div class="space-y-0.5">
+            <span class="text-[10px] uppercase tracking-wider text-subtle">${h.dateStr}</span>
+            <p class="text-ink dark:text-dink leading-relaxed">${h.text}</p>
+          </div>
+          ${h.promoted
+            ? `<span class="text-[11px] font-medium text-landed shrink-0">Banked</span>`
+            : `<button onclick="promoteHomework('${h.id}')" class="pressable px-2.5 py-1 rounded-full bg-accent-soft dark:bg-accent-dark/15 text-accent dark:text-accent-dark font-medium shrink-0">Promote</button>`
+          }
+        </div>
+      `).join('');
+    }
+
+    function promoteHomework(id) {
+      const hw = appData.homework.find(h => h.id === id);
+      if (!hw) return;
+      hw.promoted = true;
+      saveData();
+      openCaptureSheet(null, hw.text);
+    }
+
+    function openHeadingOutSheet() {
+      const venues = ['Swim Lessons', 'Playground', 'Daycare', 'Work Dinner', 'Pub', 'Elevator', 'Kids\' Party', 'Coffee Walk'];
+      openGenericSheet(`
+        <div class="flex items-center justify-between">
+          <h3 class="font-editorial text-2xl font-medium">Heading Out</h3>
+          <button onclick="closeGenericSheet()" class="text-sm text-muted">Done</button>
+        </div>
+        <p class="text-xs text-muted dark:text-dmuted">Pick a venue for a 60-second cheat sheet of 2 matching stories + 2 pocket quips.</p>
+        <div class="flex flex-wrap gap-2">
+          ${venues.map(v => `<button onclick="renderVenueCheatSheet('${v.replace(/'/g, "\\'")}')" class="pressable px-3.5 py-2 rounded-full bg-tint dark:bg-dtint text-xs font-medium hover:bg-accent-soft hover:text-accent transition">${v}</button>`).join('')}
+        </div>
+        <div id="venueCheatOutput" class="space-y-4 pt-2"></div>
+      `);
+    }
+
+    function renderVenueCheatSheet(venue) {
+      playTone('tick');
+      const key = venue.toLowerCase().split(' ')[0];
+      const matchedStories = appData.stories.filter(s => (s.context || '').toLowerCase().includes(key)).slice(0, 2);
+      const stories = matchedStories.length ? matchedStories : appData.stories.slice(0, 2);
+      const matchedQuips = appData.quips.filter(q => (q.tag || '').toLowerCase().includes(key)).slice(0, 2);
+      const quips = matchedQuips.length ? matchedQuips : appData.quips.slice(0, 2);
+
+      document.getElementById('venueCheatOutput').innerHTML = `
+        <div class="border-t hairline pt-4 space-y-4 animate-fade">
+          <div class="space-y-2">
+            <span class="text-[10px] font-medium uppercase tracking-wider text-accent dark:text-accent-dark">2 Stories Primed · ${venue}</span>
+            ${stories.map(s => `
+              <div class="p-3.5 rounded-2xl bg-tint/70 dark:bg-dtint space-y-1">
+                <div class="font-editorial text-base font-medium">${s.title}</div>
+                <p class="text-xs text-muted dark:text-dmuted">"${s.hook}"</p>
+              </div>
+            `).join('')}
+          </div>
+          <div class="space-y-2">
+            <span class="text-[10px] font-medium uppercase tracking-wider text-subtle">2 Pocket Quips</span>
+            ${quips.map(q => `<div class="p-3.5 rounded-2xl bg-tint/70 dark:bg-dtint font-editorial text-base">"${q.text}"</div>`).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function getTopWeakness() {
+      const entries = Object.entries(appData.stats.weaknesses || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+      return entries.length ? entries[0][0] : null;
+    }
+
+    // =========================================================================
+    // 8. TAB 2: STORIES, DETAIL SHEET & APPLE NOTES CAPTURE
+    // =========================================================================
+    let activeStoryFilter = 'All';
+
+    function renderStoriesTab() {
+      const sagas = [...new Set(appData.stories.map(s => s.runningBit).filter(Boolean))];
+      const chips = ['All', ...VIBES, ...CONTEXTS, ...sagas.map(s => '#' + s)];
+
+      document.getElementById('storyFilterChips').innerHTML = chips.map(c => `
+        <button onclick="activeStoryFilter='${c.replace(/'/g, "\\'")}';playTone('tick');renderStoriesTab()" class="pressable px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition ${
+          activeStoryFilter === c
+            ? 'bg-ink dark:bg-dink text-canvas dark:text-dcanvas'
+            : 'bg-tint/80 dark:bg-dtint text-muted dark:text-dmuted'
+        }">${c}</button>
+      `).join('');
+
+      const q = (document.getElementById('storySearch').value || '').toLowerCase();
+      const list = appData.stories.filter(s => {
+        if (activeStoryFilter !== 'All') {
+          if (activeStoryFilter.startsWith('#')) {
+            if (s.runningBit !== activeStoryFilter.slice(1)) return false;
+          } else if (s.vibe !== activeStoryFilter && s.context !== activeStoryFilter) {
+            return false;
+          }
+        }
+        if (q) {
+          const blob = `${s.title} ${s.hook} ${s.peoplePlaces} ${s.runningBit} ${s.snapshot}`.toLowerCase();
+          if (!blob.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const container = document.getElementById('storyCardsList');
+      if (list.length === 0) {
+        container.innerHTML = `<div class="card-elevated rounded-3xl p-8 text-center text-sm text-muted dark:text-dmuted">No stories here yet. Tap <strong>+</strong> to capture one in 15 seconds.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(s => {
+        const isDue = (s.srs?.nextReview || 0) <= Date.now();
+        const dotColor = s.fieldStatus === 'landed' ? 'bg-landed' : s.fieldStatus === 'flat' ? 'bg-accent' : 'bg-subtle/40';
+        return `
+          <article onclick="openStoryDetailSheet('${s.id}')" class="pressable card-elevated rounded-3xl p-5 sm:p-6 space-y-2.5 cursor-pointer">
+            <div class="flex items-start justify-between gap-3">
+              <h2 class="font-editorial text-xl font-medium leading-snug">${s.title}</h2>
+              ${isDue ? `<span class="text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent-soft dark:bg-accent-dark/15 text-accent dark:text-accent-dark shrink-0">Due</span>` : ''}
+            </div>
+            <p class="text-sm text-muted dark:text-dmuted line-clamp-1">"${s.hook}"</p>
+            <div class="flex items-center justify-between pt-2 text-[11px] text-subtle">
+              <span>${s.context}${s.runningBit ? ` · #${s.runningBit}` : ''}</span>
+              <span class="inline-flex items-center gap-1.5 capitalize">
+                <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+                ${s.fieldStatus || 'untested'}
+              </span>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function openStoryDetailSheet(id) {
+      const s = appData.stories.find(x => x.id === id);
+      if (!s) return;
+      const statuses = ['untested', 'landed', 'flat'];
+
+      openGenericSheet(`
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium uppercase tracking-wider text-subtle">${s.context} · ${s.vibe}</span>
+          <button onclick="closeGenericSheet()" class="text-sm text-muted">Done</button>
+        </div>
+
+        <div class="space-y-2">
+          <h2 class="font-editorial text-2xl font-medium leading-tight">${s.title}</h2>
+          ${s.snapshot ? `<p class="text-xs text-accent dark:text-accent-dark">3-Word Snapshot: ${s.snapshot}</p>` : ''}
+        </div>
+
+        ${s.photoDataUrl ? `<img src="${s.photoDataUrl}" alt="Memory anchor" class="w-24 h-24 rounded-2xl object-cover" />` : ''}
+
+        <p class="font-editorial text-lg leading-relaxed">"${s.hook}"</p>
+
+        ${s.beats?.length ? `
+          <div class="space-y-1.5">
+            <span class="text-[10px] font-medium uppercase tracking-wider text-subtle">Core Beats</span>
+            <ul class="space-y-1.5 text-sm text-muted dark:text-dmuted list-disc list-inside">
+              ${s.beats.map(b => `<li>${b}</li>`).join('')}
+            </ul>
+          </div>
+        ` : ''}
+
+        ${s.punchline ? `<div class="p-4 rounded-2xl bg-tint/70 dark:bg-dtint text-sm"><span class="text-[10px] uppercase tracking-wider text-subtle block mb-1">Punchline</span>${s.punchline}</div>` : ''}
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-muted dark:text-dmuted">
+          ${s.bounceBack ? `<div><span class="text-subtle block">Bounce-Back</span>${s.bounceBack}</div>` : ''}
+          ${s.callback ? `<div><span class="text-subtle block">Callback</span>${s.callback}</div>` : ''}
+        </div>
+
+        <!-- Field-Tested Toggle -->
+        <div class="flex items-center justify-between pt-3 border-t hairline">
+          <span class="text-xs text-subtle">Field-Tested</span>
+          <div class="flex gap-1 bg-tint dark:bg-dtint p-1 rounded-full text-[11px] font-medium">
+            ${statuses.map(st => `
+              <button onclick="setStoryFieldStatus('${s.id}','${st}')" class="px-2.5 py-1 rounded-full capitalize transition ${
+                (s.fieldStatus || 'untested') === st ? 'bg-surface dark:bg-dsurface text-ink dark:text-dink shadow-xs' : 'text-muted'
+              }">${st}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <button onclick="closeGenericSheet();launchBlindTellStage(['${s.id}'])" class="pressable w-full py-3.5 rounded-2xl bg-accent dark:bg-accent-dark text-white text-sm font-medium">
+          30s Blind Tell
+        </button>
+
+        <div class="flex items-center justify-between pt-1 text-xs">
+          <button onclick="closeGenericSheet();openCaptureSheet('${s.id}')" class="text-muted hover:text-ink">Edit Story</button>
+          <button onclick="deleteStory('${s.id}')" class="text-accent hover:underline">Delete</button>
+        </div>
+      `);
+    }
+
+    function setStoryFieldStatus(id, status) {
+      const s = appData.stories.find(x => x.id === id);
+      if (!s) return;
+      playTone('tick');
+      s.fieldStatus = status;
+      saveData();
+      openStoryDetailSheet(id);
+      renderStoriesTab();
+    }
+
+    function deleteStory(id) {
+      appData.stories = appData.stories.filter(s => s.id !== id);
+      saveData();
+      closeGenericSheet();
+      renderStoriesTab();
+      showToast('Story deleted.');
+    }
+
+    // Apple Notes-Style Capture Sheet
+    let pendingPhotoDataUrl = '';
+    function openCaptureSheet(editId = null, prefillNote = '', photoDataUrl = '') {
+      playTone('tick');
+      const s = editId ? appData.stories.find(x => x.id === editId) : null;
+      pendingPhotoDataUrl = s ? (s.photoDataUrl || '') : photoDataUrl;
+      document.getElementById('captureSheetHeading').textContent = s ? 'Edit Story' : 'New Story';
+      document.getElementById('editStoryId').value = s ? s.id : '';
+      document.getElementById('fTitle').value = s ? s.title : '';
+      document.getElementById('fRawNote').value = s ? s.hook : prefillNote;
+      document.getElementById('fHook').value = s ? s.hook : '';
+      document.getElementById('fBeats').value = s ? (s.beats || []).join('\n') : '';
+      document.getElementById('fPunchline').value = s ? s.punchline : '';
+      document.getElementById('fBounce').value = s ? s.bounceBack : '';
+      document.getElementById('fCallback').value = s ? s.callback : '';
+      document.getElementById('fSnapshot').value = s ? s.snapshot : '';
+      document.getElementById('fSaga').value = s ? s.runningBit : '';
+      document.getElementById('fVibe').value = s ? s.vibe : 'Funny';
+      document.getElementById('fContext').value = s ? s.context : 'Pub/Friends';
+      document.getElementById('fPeople').value = s ? s.peoplePlaces : '';
+      document.getElementById('captureDetailsDrawer').classList.toggle('hidden', !s);
+      document.getElementById('captureSheet').classList.remove('hidden');
+    }
+
+    function closeCaptureSheet() {
+      document.getElementById('captureSheet').classList.add('hidden');
+    }
+
+    function toggleCaptureDetails() {
+      playTone('tick');
+      const d = document.getElementById('captureDetailsDrawer');
+      d.classList.toggle('hidden');
+      document.getElementById('captureDetailsChevron').classList.toggle('rotate-180', !d.classList.contains('hidden'));
+    }
+
+    function handleStoryPhotoUpload(e) {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = (ev) => { pendingPhotoDataUrl = ev.target.result; showToast('Photo attached.'); };
+      r.readAsDataURL(f);
+    }
+
+    async function autoStructureDump() {
+      const raw = document.getElementById('fRawNote').value.trim();
+      if (!raw) return showToast('Write or speak a rough memory first.');
+      const btn = document.getElementById('autoStructureBtn');
+      btn.disabled = true;
+      btn.textContent = 'Structuring...';
+
+      const schema = {
+        type: 'OBJECT',
+        properties: {
+          title: { type: 'STRING' }, snapshot: { type: 'STRING' }, hook: { type: 'STRING' },
+          beats: { type: 'ARRAY', items: { type: 'STRING' } }, punchline: { type: 'STRING' },
+          bounceBack: { type: 'STRING' }, callback: { type: 'STRING' },
+          vibe: { type: 'STRING' }, context: { type: 'STRING' }, runningBit: { type: 'STRING' }
+        },
+        required: ['title', 'snapshot', 'hook', 'beats', 'punchline', 'bounceBack', 'callback']
+      };
+
+      try {
+        const res = await callGemini(
+          `Turn this raw voice ramble into a tight, dry 20-second conversational story:\n"${raw}"`,
+          'You are a sharp UK/Aussie storytelling editor. Cut fluff. Keep the hook punchy and snapshot to 3 concrete words.',
+          schema
+        );
+        document.getElementById('fTitle').value = res.title || '';
+        document.getElementById('fHook').value = res.hook || '';
+        document.getElementById('fBeats').value = (res.beats || []).join('\n');
+        document.getElementById('fPunchline').value = res.punchline || '';
+        document.getElementById('fBounce').value = res.bounceBack || '';
+        document.getElementById('fCallback').value = res.callback || '';
+        document.getElementById('fSnapshot').value = res.snapshot || '';
+        if (VIBES.includes(res.vibe)) document.getElementById('fVibe').value = res.vibe;
+        if (CONTEXTS.includes(res.context)) document.getElementById('fContext').value = res.context;
+        if (res.runningBit) document.getElementById('fSaga').value = res.runningBit;
+        document.getElementById('captureDetailsDrawer').classList.remove('hidden');
+        playTone('chime');
+        showToast('Structured! Review & Save.');
+      } catch (e) {
+        document.getElementById('fTitle').value = document.getElementById('fTitle').value || raw.split(' ').slice(0, 5).join(' ');
+        document.getElementById('fHook').value = raw.split(/[.!?]/)[0];
+        document.getElementById('captureDetailsDrawer').classList.remove('hidden');
+        showToast('AI offline — pre-filled basic fields.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Auto-Structure AI';
+      }
+    }
+
+    let lastSavedTitle = '';
+    function saveStory() {
+      const rawNote = document.getElementById('fRawNote').value.trim();
+      const title = document.getElementById('fTitle').value.trim() || (rawNote ? rawNote.split(' ').slice(0, 5).join(' ') : '');
+      const hook = document.getElementById('fHook').value.trim() || rawNote;
+      if (!title || !hook) return showToast('Add a title or quick note first.');
+
+      const payload = {
+        title,
+        snapshot: document.getElementById('fSnapshot').value.trim() || title.split(' ').slice(0, 3).join(' '),
+        hook,
+        beats: document.getElementById('fBeats').value.split('\n').map(l => l.trim()).filter(Boolean),
+        punchline: document.getElementById('fPunchline').value.trim(),
+        bounceBack: document.getElementById('fBounce').value.trim(),
+        callback: document.getElementById('fCallback').value.trim(),
+        vibe: document.getElementById('fVibe').value,
+        context: document.getElementById('fContext').value,
+        peoplePlaces: document.getElementById('fPeople').value.trim(),
+        runningBit: document.getElementById('fSaga').value.trim(),
+        photoDataUrl: pendingPhotoDataUrl,
+        isExample: false
+      };
+
+      const editId = document.getElementById('editStoryId').value;
+      if (editId) {
+        const idx = appData.stories.findIndex(s => s.id === editId);
+        if (idx !== -1) appData.stories[idx] = { ...appData.stories[idx], ...payload };
+      } else {
+        appData.stories.unshift({
+          id: 'st-' + Date.now(),
+          ...payload,
+          fieldStatus: 'untested',
+          srs: { intervalDays: 1, ease: 2.5, nextReview: Date.now() + 86400000, reps: 0 }
+        });
+      }
+
+      lastSavedTitle = title;
+      saveData();
+      closeCaptureSheet();
+      playTone('chime');
+      if (currentTab === 'stories') renderStoriesTab();
+      if (currentTab === 'today') renderTodayTab();
+      showToast('Story banked.');
+
+      const ripples = [
+        `Before you close: what's another time that person or place went sideways?`,
+        `Before you close: what's the exact opposite of "${title}"?`,
+        `Before you close: what's a weirder moment from that same chapter of life?`
+      ];
+      document.getElementById('ripplePromptText').textContent = ripples[Math.floor(Math.random() * ripples.length)];
+      document.getElementById('rippleBanner').classList.remove('hidden');
+    }
+
+    function captureRipple() {
+      document.getElementById('rippleBanner').classList.add('hidden');
+      openCaptureSheet(null, `Ripple from "${lastSavedTitle}": `);
+    }
+
+    // =========================================================================
+    // 9. 5-MODE MEMORY EXCAVATION HUB (SLIDE-UP SHEET)
+    // =========================================================================
+    let digHistory = [];
+    let wordSprintTimer = null;
+
+    function openExcavateSheet(mode = 'menu') {
+      clearInterval(wordSprintTimer);
+      if (mode === 'menu') {
+        const modes = [
+          ['dig', 'The Dig (AI Memory Interviewer)', 'Drop a 1-sentence seed; answer 2–3 surgical follow-ups.'],
+          ['mundane', 'Mundane-to-Gold Reframer', 'Reframe a boring Tuesday moment through 3 comedic lenses.'],
+          ['gaps', 'Conversation Gap Mining', 'Spot missing contexts in your bank with friction-first prompts.'],
+          ['word', 'Word-Association Sprint', '10-second concrete noun flash to bypass your inner editor.'],
+          ['photo', 'Photo-Roll Roulette', 'Camera-roll scavenger prompt + 30s voice capture.']
+        ];
+        openGenericSheet(`
+          <div class="flex items-center justify-between">
+            <h3 class="font-editorial text-2xl font-medium">Memory Excavation</h3>
+            <button onclick="closeGenericSheet()" class="text-sm text-muted">Done</button>
+          </div>
+          <div class="space-y-2.5">
+            ${modes.map(([id, title, desc]) => `
+              <button onclick="openExcavateSheet('${id}')" class="pressable w-full text-left p-4 rounded-2xl bg-tint/70 dark:bg-dtint flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-sm font-medium">${title}</div>
+                  <div class="text-xs text-muted dark:text-dmuted mt-0.5">${desc}</div>
+                </div>
+                <svg class="w-4 h-4 text-subtle shrink-0" fill="none" stroke="currentColor" stroke-width="1.65" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+            `).join('')}
+          </div>
+        `);
+      } else if (mode === 'dig') {
+        openGenericSheet(`
+          <div class="flex items-center justify-between">
+            <button onclick="openExcavateSheet('menu')" class="text-xs text-muted">&larr; Modes</button>
+            <span class="text-xs font-medium uppercase tracking-wider text-subtle">The Dig</span>
+            <button onclick="closeGenericSheet()" class="text-xs text-muted">Done</button>
+          </div>
+          <p class="text-xs text-muted dark:text-dmuted">Drop a 1-sentence seed. Answer 2–3 surgical follow-ups to uncover the real story.</p>
+          <div class="space-y-2 text-xs max-h-56 overflow-y-auto">
+            ${digHistory.map(m => `<div class="p-3 rounded-2xl ${m.role === 'ai' ? 'bg-tint/80 dark:bg-dtint' : 'bg-ink dark:bg-dink text-canvas dark:text-dcanvas ml-8'}">${m.text}</div>`).join('')}
+          </div>
+          <div class="flex gap-2">
+            <input id="digInput" type="text" placeholder="${digHistory.length ? 'Answer...' : 'e.g. I had a nightmare flight delay once...'}" class="flex-1 rounded-2xl bg-tint/70 dark:bg-dtint px-3.5 py-2.5 text-sm focus:outline-none" />
+            <button id="digMic" onclick="toggleDictation('digInput','digMic')" class="pressable px-3 rounded-2xl bg-tint dark:bg-dtint">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.65" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
+            </button>
+            <button id="digBtn" onclick="sendDigStep()" class="pressable px-4 rounded-2xl bg-accent dark:bg-accent-dark text-white text-xs font-medium">Dig</button>
+          </div>
+          ${digHistory.length >= 2 ? `<div class="flex justify-between pt-1"><button onclick="digHistory=[];openExcavateSheet('dig')" class="text-xs text-subtle">Reset</button><button onclick="bankDigStory()" class="pressable px-4 py-2 rounded-full bg-ink dark:bg-dink text-canvas dark:text-dcanvas text-xs font-medium">Send to Bank</button></div>` : ''}
+        `);
+      } else if (mode === 'mundane') {
+        openGenericSheet(`
+          <div class="flex items-center justify-between">
+            <button onclick="openExcavateSheet('menu')" class="text-xs text-muted">&larr; Modes</button>
+            <span class="text-xs font-medium uppercase tracking-wider text-subtle">Mundane → Gold</span>
+            <button onclick="closeGenericSheet()" class="text-xs text-muted">Done</button>
+          </div>
+          <textarea id="mundaneInput" rows="2" placeholder="e.g. Stood at a crosswalk for 2 minutes before realising nobody pressed the button..." class="w-full rounded-2xl bg-tint/70 dark:bg-dtint px-3.5 py-3 text-sm focus:outline-none resize-none"></textarea>
+          <button id="reframeBtn" onclick="runMundaneReframe()" class="pressable w-full py-3 rounded-2xl bg-accent dark:bg-accent-dark text-white text-xs font-medium">Reframe Through 3 Lenses</button>
+          <div id="mundaneOutput" class="space-y-2.5"></div>
+        `);
+      } else if (mode === 'gaps') {
+        const counts = {};
+        CONTEXTS.forEach(c => counts[c] = 0);
+        appData.stories.forEach(s => { if (counts[s.context] !== undefined) counts[s.context]++; });
+        const gaps = Object.entries(counts).filter(([, v]) => v === 0).map(([k]) => k);
+        const target = gaps[0] || 'Small Talk';
+        const prompts = {
+          'Swim Lessons': 'A time a kid or parent broke an unspoken pool rule—or a minor poolside disaster.',
+          'Playground/Parents': 'A time you tried to be polite to another parent and accidentally made it weirder.',
+          'Work': 'The most minor corporate hill you\'ve ever watched someone die on.',
+          'Pub/Friends': 'A time you were 100% confidently wrong in front of friends.',
+          'Small Talk': 'A stranger you still think about years later.',
+          'Walks': 'The weirdest thing you\'ve witnessed on an ordinary neighbourhood walk.',
+          'Elevator/Lobby': 'A 10-second awkward encounter you still replay in the shower.'
+        };
+        openGenericSheet(`
+          <div class="flex items-center justify-between">
+            <button onclick="openExcavateSheet('menu')" class="text-xs text-muted">&larr; Modes</button>
+            <span class="text-xs font-medium uppercase tracking-wider text-subtle">Gap Mining</span>
+            <button onclick="closeGenericSheet()" class="text-xs text-muted">Done</button>
+          </div>
+          <p class="text-xs text-muted dark:text-dmuted">Missing contexts in your bank: ${gaps.length ? gaps.join(', ') : 'None — all covered!'}</p>
+          <div class="p-5 rounded-2xl bg-tint/70 dark:bg-dtint space-y-3">
+            <span class="text-[10px] font-medium uppercase tracking-wider text-accent dark:text-accent-dark">Friction-First Prompt · ${target}</span>
+            <p class="font-editorial text-xl leading-snug">${prompts[target]}</p>
+            <button onclick="closeGenericSheet();openCaptureSheet(null, 'Context: ${target} — ')" class="pressable px-4 py-2.5 rounded-full bg-accent dark:bg-accent-dark text-white text-xs font-medium">Capture Story</button>
+          </div>
+        `);
+      } else if (mode === 'word') {
+        const words = ['Receipt', 'Raincoat', 'Elevator', 'Burnt', 'Towel', 'Parking Meter', 'Tupperware', 'Seagull', 'Escalator', 'Umbrella', 'Suitcase', 'Voicemail', 'Name Tag', 'Biscuit'];
+        const w = words[Math.floor(Math.random() * words.length)];
+        let left = 10;
+        openGenericSheet(`
+          <div class="flex items-center justify-between">
+            <button onclick="openExcavateSheet('menu')" class="text-xs text-muted">&larr; Modes</button>
+            <span class="text-xs font-medium uppercase tracking-wider text-subtle">Word Sprint</span>
+            <span id="wordTimerTxt" class="text-xs font-medium tabular text-accent">10s</span>
+          </div>
+          <div class="text-center py-4 space-y-1">
+            <div class="font-editorial text-4xl font-medium">${w}</div>
+            <p class="text-xs text-subtle">First real memory that flashes up—no filtering.</p>
+          </div>
+          <div class="flex gap-2">
+            <input id="wordInput" type="text" placeholder="Speak or type..." class="flex-1 rounded-2xl bg-tint/70 dark:bg-dtint px-3.5 py-2.5 text-sm focus:outline-none" />
+            <button id="wordMic" onclick="toggleDictation('wordInput','wordMic')" class="pressable px-3 rounded-2xl bg-tint dark:bg-dtint"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.65" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg></button>
+          </div>
+          <div class="flex justify-between">
+            <button onclick="openExcavateSheet('word')" class="text-xs text-muted">Next Word</button>
+            <button onclick="const v=document.getElementById('wordInput').value.trim();closeGenericSheet();openCaptureSheet(null, v||'Triggered by ${w}: ')" class="pressable px-4 py-2 rounded-full bg-accent dark:bg-accent-dark text-white text-xs font-medium">Send to Bank</button>
+          </div>
+        `);
+        wordSprintTimer = setInterval(() => {
+          left--;
+          const el = document.getElementById('wordTimerTxt');
+          if (el) el.textContent = left > 0 ? left + 's' : 'Go!';
+          if (left <= 0) clearInterval(wordSprintTimer);
+        }, 1000);
+      } else if (mode === 'photo') {
+        const prompts = [
+          'Open Photos, jump to this exact week 2 years ago—grab the first photo with a backstory.',
+          'Search "coffee" or "airport" in your camera roll—pick the first slightly chaotic photo.',
+          'Scroll to a random month last year—find a photo of a meal, pet, or weird sign.'
+        ];
+        const p = prompts[Math.floor(Math.random() * prompts.length)];
+        openGenericSheet(`
+          <div class="flex items-center justify-between">
+            <button onclick="openExcavateSheet('menu')" class="text-xs text-muted">&larr; Modes</button>
+            <span class="text-xs font-medium uppercase tracking-wider text-subtle">Photo Roulette</span>
+            <button onclick="openExcavateSheet('photo')" class="text-xs text-accent">Shuffle</button>
+          </div>
+          <p class="font-editorial text-xl leading-snug p-4 rounded-2xl bg-tint/70 dark:bg-dtint">${p}</p>
+          <label class="pressable block text-center py-3 rounded-2xl bg-tint dark:bg-dtint text-xs font-medium cursor-pointer">
+            Attach Photo Anchor (Optional)
+            <input type="file" accept="image/*" class="hidden" onchange="const f=event.target.files?.[0];if(f){const r=new FileReader();r.onload=ev=>{window._photoTemp=ev.target.result;showToast('Photo attached.');};r.readAsDataURL(f);}" />
+          </label>
+          <button onclick="closeGenericSheet();openCaptureSheet(null, '', window._photoTemp||'')" class="pressable w-full py-3 rounded-2xl bg-accent dark:bg-accent-dark text-white text-xs font-medium">Start Voice Capture</button>
+        `);
+      }
+    }
+
+    async function sendDigStep() {
+      const val = document.getElementById('digInput').value.trim();
+      if (!val) return;
+      digHistory.push({ role: 'user', text: val });
+      openExcavateSheet('dig');
+      const btn = document.getElementById('digBtn');
+      if (btn) { btn.disabled = true; btn.textContent = '...'; }
+      try {
+        const q = await callGemini(
+          `Conversation:\n${digHistory.map(m => `${m.role}: ${m.text}`).join('\n')}\n\nAsk ONE surgical follow-up question (max 18 words) to uncover the funniest friction or detail.`,
+          'You are a sharp storytelling interviewer.'
+        );
+        digHistory.push({ role: 'ai', text: q });
+      } catch (e) {
+        const fb = ['What was the exact second you realised it was going sideways?', 'Who was the most memorable person watching?', 'What tiny detail do you still remember?'];
+        digHistory.push({ role: 'ai', text: fb[digHistory.length % fb.length] });
+      }
+      openExcavateSheet('dig');
+    }
+
+    function bankDigStory() {
+      const dump = digHistory.filter(m => m.role === 'user').map(m => m.text).join(' ');
+      digHistory = [];
+      closeGenericSheet();
+      openCaptureSheet(null, dump);
+    }
+
+    async function runMundaneReframe() {
+      const raw = document.getElementById('mundaneInput').value.trim();
+      if (!raw) return showToast('Enter a mundane moment first.');
+      const btn = document.getElementById('reframeBtn');
+      btn.disabled = true; btn.textContent = 'Reframing...';
+      const schema = {
+        type: 'OBJECT',
+        properties: { deadpan: { type: 'STRING' }, escalation: { type: 'STRING' }, confession: { type: 'STRING' } },
+        required: ['deadpan', 'escalation', 'confession']
+      };
+      try {
+        const res = await callGemini(`Reframe this boring moment into 3 funny 1-sentence story hooks (British Deadpan, Absurd Escalation, Relatable Confession):\n"${raw}"`, 'Dry UK/Aussie stand-up writer.', schema);
+        renderMundaneOut(res, raw);
+      } catch (e) {
+        renderMundaneOut({ deadpan: `Minor logistical triumph: ${raw}`, escalation: `Honestly, ${raw} — considering a formal inquiry.`, confession: `Peak adulting today: ${raw}` }, raw);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Reframe Through 3 Lenses';
+      }
+    }
+
+    function renderMundaneOut(res, raw) {
+      const rows = [['British Deadpan', res.deadpan], ['Absurd Escalation', res.escalation], ['Relatable Confession', res.confession]];
+      document.getElementById('mundaneOutput').innerHTML = rows.map(([l, t]) => `
+        <div class="p-3.5 rounded-2xl bg-tint/70 dark:bg-dtint flex items-start justify-between gap-3">
+          <div><span class="text-[10px] uppercase tracking-wider text-accent dark:text-accent-dark">${l}</span><p class="text-xs mt-1">"${t}"</p></div>
+          <button onclick="closeGenericSheet();openCaptureSheet(null, '${(t + ' ' + raw).replace(/'/g, "\\'")}')" class="text-xs font-medium text-accent shrink-0">Save</button>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 10. TAB 3: BANTER LAUNCHER
+    // =========================================================================
+    const DRILL_META = [
+      { id: 'volley', title: '3-Turn Volley', desc: 'Multi-turn UK/Aussie rally where your partner reacts to your actual line.' },
+      { id: 'thread', title: 'Thread Pulling', desc: 'Spot one vivid hook in a casual 2-sentence comment and riff in 5 seconds.' },
+      { id: 'rapid8', title: 'Rapid-Fire 8', desc: 'One setup, 8 quick lines in 90s to push past safe polite instincts.' },
+      { id: 'bomb', title: 'Bomb Recovery', desc: 'Simulated awkward silence after a flat joke; drop a calm, dry recovery.' },
+      { id: 'callback', title: 'Callback Plant', desc: 'Weave a small detail from Turn 1 back into the chat naturally on Turn 4.' },
+      { id: 'deadpan', title: 'Deadpan & Escalate', desc: 'Isolated British understatement and agree-and-escalate reps.' }
+    ];
+
+    let selectedBanterContext = 'All';
+    let pressureSec = 12;
+
+    function renderBanterTab() {
+      document.getElementById('banterContextLabel').textContent = selectedBanterContext === 'All' ? 'All Settings' : selectedBanterContext;
+      document.querySelectorAll('.press-seg').forEach(b => {
+        const active = Number(b.dataset.press) === pressureSec;
+        b.className = `press-seg px-3 py-1 rounded-full transition ${
+          active ? 'bg-surface dark:bg-dsurface text-ink dark:text-dink shadow-xs' : 'text-muted'
+        }`;
+      });
+
+      document.getElementById('banterDrillsList').innerHTML = DRILL_META.map(d => `
+        <button onclick="launchBanterStage('${d.id}')" class="pressable card-elevated w-full rounded-3xl p-5 text-left flex items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="font-editorial text-xl font-medium">${d.title}</div>
+            <div class="text-xs text-muted dark:text-dmuted leading-relaxed">${d.desc}</div>
+          </div>
+          <svg class="w-4 h-4 text-subtle shrink-0" fill="none" stroke="currentColor" stroke-width="1.65" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      `).join('');
+    }
+
+    function setPressure(sec) {
+      playTone('tick');
+      pressureSec = sec;
+      renderBanterTab();
+    }
+
+    function openContextPickerSheet() {
+      openGenericSheet(`
+        <div class="flex items-center justify-between">
+          <h3 class="font-editorial text-2xl font-medium">Choose Setting</h3>
+          <button onclick="closeGenericSheet()" class="text-sm text-muted">Done</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          ${BANTER_CONTEXTS.map(c => `
+            <button onclick="selectedBanterContext='${c.replace(/'/g, "\\'")}';closeGenericSheet();renderBanterTab()" class="pressable px-3.5 py-2 rounded-full text-xs font-medium ${
+              selectedBanterContext === c ? 'bg-ink dark:bg-dink text-canvas dark:text-dcanvas' : 'bg-tint dark:bg-dtint text-ink dark:text-dink'
+            }">${c === 'All' ? 'All Settings' : c}</button>
+          `).join('')}
+        </div>
+      `);
+    }
+
+    function openCustomPackSheet() {
+      openGenericSheet(`
+        <div class="flex items-center justify-between">
+          <h3 class="font-editorial text-2xl font-medium">Custom AI Pack</h3>
+          <button onclick="closeGenericSheet()" class="text-sm text-muted">Done</button>
+        </div>
+        <p class="text-xs text-muted dark:text-dmuted">Type any upcoming event and generate 10 fresh, zero-cliché UK/Aussie scenarios on the spot.</p>
+        <input id="customPackInput" type="text" placeholder="e.g. Kids' swim lessons, Quarterly work dinner..." class="w-full rounded-2xl bg-tint/70 dark:bg-dtint px-4 py-3 text-sm focus:outline-none" />
+        <button id="genPackBtn" onclick="generateCustomPack()" class="pressable w-full py-3 rounded-2xl bg-accent dark:bg-accent-dark text-white text-xs font-medium">Generate 10 Scenarios</button>
+      `);
+    }
+
+    async function generateCustomPack() {
+      const ev = document.getElementById('customPackInput').value.trim();
+      if (!ev) return showToast('Enter an event first.');
+      const btn = document.getElementById('genPackBtn');
+      btn.disabled = true; btn.textContent = 'Generating...';
+      const schema = {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: { situation: { type: 'STRING' }, line: { type: 'STRING' }, british: { type: 'STRING' }, aussie: { type: 'STRING' }, pivot: { type: 'STRING' }, why: { type: 'STRING' } },
+          required: ['situation', 'line', 'british', 'aussie', 'pivot', 'why']
+        }
+      };
+      try {
+        const res = await callGemini(`Generate 10 realistic, zero-cliché UK/Australian everyday banter scenarios for: "${ev}".`, 'Dry, warm British and Australian everyday banter.', schema);
+        const scenarios = res.map((r, i) => ({
+          id: 'cp-' + Date.now() + '-' + i, drill: 'volley', context: ev.slice(0, 20),
+          situation: r.situation, line: r.line, answers: { british: r.british, aussie: r.aussie, pivot: r.pivot }, why: r.why
+        }));
+        appData.customPacks.push({ name: ev, scenarios });
+        selectedBanterContext = ev.slice(0, 20);
+        saveData();
+        closeGenericSheet();
+        playTone('chime');
+        showToast(`Added 10 scenarios for "${ev}".`);
+        launchBanterStage('volley', scenarios[0]);
+      } catch (e) {
+        showToast('Could not reach AI. Check Settings if standalone.');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Generate 10 Scenarios';
+      }
+    }
+
+    // =========================================================================
+    // 11. FULL-SCREEN STAGE MODE (BLIND TELL + ALL 6 BANTER DRILLS)
+    // =========================================================================
+    let stageTimer = null;
+    let stageWarmUpQueue = [];
+    let stageBlindQueue = [];
+    let stageBlindIdx = 0;
+    let stageCurveballOn = false;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+
+    let stageDrill = 'volley';
+    let stageScenario = null;
+    let stageStartTime = 0;
+    let stageVolleyTurns = [];
+    let stageRapidLines = [];
+    let stageLastLine = '';
+    let stageTypingVisible = false;
+
+    function openStage() {
+      document.getElementById('stageOverlay').classList.remove('hidden');
+      updateReadAloudUI();
+    }
+
+    function closeStage() {
+      clearInterval(stageTimer);
+      clearInterval(window._redeemInt);
+      if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.getElementById('stageOverlay').classList.add('hidden');
+      stageWarmUpQueue = [];
+      if (currentTab === 'today') renderTodayTab();
+      if (currentTab === 'stories') renderStoriesTab();
+    }
+
+    function startDailyWarmUp() {
+      playTone('tick');
+      const dueIds = appData.stories
+        .filter(s => (s.srs?.nextReview || 0) <= Date.now())
+        .sort((a, b) => (a.srs?.nextReview || 0) - (b.srs?.nextReview || 0))
+        .slice(0, 2)
+        .map(s => s.id);
+      stageWarmUpQueue = ['banter'];
+      if (dueIds.length > 0) {
+        launchBlindTellStage(dueIds);
+      } else {
+        stageWarmUpQueue = [];
+        launchBanterStage('volley');
+      }
+    }
+
+    // --- STAGE A: 30s BLIND TELL ---
+    function launchBlindTellStage(storyIds) {
+      stageBlindQueue = storyIds.map(id => appData.stories.find(s => s.id === id)).filter(Boolean);
+      stageBlindIdx = 0;
+      openStage();
+      renderBlindTellStage();
+    }
+
+    function renderBlindTellStage() {
+      clearInterval(stageTimer);
+      const s = stageBlindQueue[stageBlindIdx];
+      if (!s) {
+        if (stageWarmUpQueue.shift() === 'banter') {
+          launchBanterStage('volley');
+          return;
+        }
+        closeStage();
+        showToast('Warm-up complete.');
+        return;
+      }
+
+      document.getElementById('stageLabel').textContent = `Blind Tell · ${stageBlindIdx + 1}/${stageBlindQueue.length}`;
+      document.getElementById('stageTimerText').textContent = '30s';
+      document.getElementById('stageProgressBar').style.width = '100%';
+
+      document.getElementById('stageBody').innerHTML = `
+        <div class="text-center space-y-4 py-6">
+          <span class="text-[11px] font-medium uppercase tracking-wider text-subtle">${s.context}</span>
+          <h2 class="font-editorial text-3xl sm:text-4xl font-medium tracking-tight leading-tight">${s.title}</h2>
+          <p class="text-sm text-accent dark:text-accent-dark font-medium">Snapshot: ${s.snapshot || s.context}</p>
+
+          <label class="inline-flex items-center gap-2 text-xs text-muted dark:text-dmuted pt-2 cursor-pointer">
+            <input type="checkbox" ${stageCurveballOn ? 'checked' : ''} onchange="stageCurveballOn=this.checked;playTone('tick')" class="rounded accent-accent" />
+            <span>Curveball Interruption</span>
+          </label>
+
+          <div id="stageCurveballBanner" class="hidden p-3.5 rounded-2xl bg-accent-soft dark:bg-accent-dark/15 text-accent dark:text-accent-dark text-xs font-medium animate-sheet"></div>
+          <audio id="stageAudioMirror" controls class="hidden w-full h-10 mt-3"></audio>
+
+          <div id="stageBlindReveal" class="hidden text-left card-elevated rounded-3xl p-5 space-y-3 mt-4 animate-sheet">
+            <p class="font-editorial text-lg">"${s.hook}"</p>
+            ${s.beats?.length ? `<ul class="list-disc list-inside text-xs text-muted dark:text-dmuted space-y-1">${s.beats.map(b => `<li>${b}</li>`).join('')}</ul>` : ''}
+            ${s.punchline ? `<p class="text-xs pt-2 border-t hairline"><strong>Punchline:</strong> ${s.punchline}</p>` : ''}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('stageFooter').innerHTML = `
+        <div id="blindControls" class="flex flex-col items-center gap-3">
+          <button id="blindMicBtn" onclick="startStageBlindTell()" class="pressable w-16 h-16 rounded-full bg-accent dark:bg-accent-dark text-white shadow-lg flex items-center justify-center">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
+          </button>
+          <button onclick="revealStageBlindTell()" class="text-xs font-medium text-muted dark:text-dmuted">Reveal Notes</button>
+        </div>
+        <div id="blindSrsControls" class="hidden space-y-2.5 animate-sheet">
+          <p class="text-[11px] uppercase tracking-wider text-subtle text-center">Rate Your Recall</p>
+          <div class="grid grid-cols-3 gap-2.5 text-xs font-medium">
+            <button onclick="rateStageSRS('${s.id}','blanked')" class="pressable py-3 rounded-2xl bg-accent-soft dark:bg-accent-dark/15 text-accent dark:text-accent-dark">Blanked (1d)</button>
+            <button onclick="rateStageSRS('${s.id}','fuzzy')" class="pressable py-3 rounded-2xl bg-tint dark:bg-dtint text-fuzzy">Fuzzy (3d)</button>
+            <button onclick="rateStageSRS('${s.id}','sharp')" class="pressable py-3 rounded-2xl bg-landed/15 text-landed">Sharp (7d+)</button>
+          </div>
+        </div>
+      `;
+    }
+
+    async function startStageBlindTell() {
+      clearInterval(stageTimer);
+      playTone('tick');
+      let left = 30;
+      const btn = document.getElementById('blindMicBtn');
+      btn.classList.add('mic-recording');
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recordedChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          const url = URL.createObjectURL(new Blob(recordedChunks, { type: 'audio/webm' }));
+          const p = document.getElementById('stageAudioMirror');
+          if (p) { p.src = url; p.classList.remove('hidden'); }
+        };
+        mediaRecorder.start();
+      } catch (e) {}
+
+      const curveballs = [
+        'Curveball: Someone just walked up—land the punchline in 10 seconds.',
+        'Curveball: A kid just interrupted—recover and wrap it cleanly.'
+      ];
+      stageTimer = setInterval(() => {
+        left--;
+        document.getElementById('stageTimerText').textContent = left + 's';
+        document.getElementById('stageProgressBar').style.width = (left / 30 * 100) + '%';
+        if (stageCurveballOn && left === 15) {
+          const cb = document.getElementById('stageCurveballBanner');
+          if (cb) { cb.textContent = curveballs[Math.floor(Math.random() * curveballs.length)]; cb.classList.remove('hidden'); playTone('tick'); }
+        }
+        if (left <= 0) { playTone('chime'); revealStageBlindTell(); }
+      }, 1000);
+    }
+
+    function revealStageBlindTell() {
+      clearInterval(stageTimer);
+      if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+      document.getElementById('blindMicBtn')?.classList.remove('mic-recording');
+      document.getElementById('stageBlindReveal')?.classList.remove('hidden');
+      document.getElementById('blindControls')?.classList.add('hidden');
+      document.getElementById('blindSrsControls')?.classList.remove('hidden');
+    }
+
+    function rateStageSRS(storyId, rating) {
+      const s = appData.stories.find(x => x.id === storyId);
+      if (s) {
+        const srs = s.srs || { intervalDays: 1, ease: 2.5, reps: 0 };
+        if (rating === 'blanked') { srs.intervalDays = 1; srs.reps = 0; }
+        else if (rating === 'fuzzy') { srs.intervalDays = 3; srs.reps = Math.max(1, srs.reps); }
+        else { srs.reps += 1; srs.intervalDays = srs.reps === 1 ? 7 : srs.reps === 2 ? 14 : 30; }
+        srs.nextReview = Date.now() + srs.intervalDays * 86400000;
+        s.srs = srs;
+        saveData();
+      }
+      playTone('tick');
+      stageBlindIdx++;
+      renderBlindTellStage();
+    }
+
+    // --- STAGE B: BANTER DRILLS ---
+    function launchBanterStage(drillId, forcedScenario = null) {
+      stageDrill = drillId;
+      stageVolleyTurns = [];
+      stageRapidLines = [];
+      stageLastLine = '';
+      stageTypingVisible = false;
+      openStage();
+      loadNextStageScenario(forcedScenario);
+    }
+
+    function loadNextStageScenario(forced = null) {
+      clearInterval(stageTimer);
+      clearInterval(window._redeemInt);
+      stageVolleyTurns = [];
+      stageRapidLines = [];
+      stageLastLine = '';
+
+      if (forced) {
+        stageScenario = forced;
+      } else {
+        const all = getAllScenarios();
+        const key = stageDrill === 'rapid8' ? 'volley' : stageDrill;
+        let pool = all.filter(s => s.drill === key && (selectedBanterContext === 'All' || s.context === selectedBanterContext));
+        if (!pool.length) pool = all.filter(s => s.drill === key);
+        if (!pool.length) pool = all;
+        if (pool.length > 1 && stageScenario) pool = pool.filter(s => s.id !== stageScenario.id);
+        stageScenario = pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      const meta = DRILL_META.find(d => d.id === stageDrill);
+      document.getElementById('stageLabel').textContent = `${meta?.title || 'Banter'} · ${stageScenario.context}`;
+
+      renderBanterPromptStage();
+      speakText(stageScenario.line);
+      startStageTimer(stageDrill === 'rapid8' ? 90 : pressureSec);
+    }
+
+    function renderBanterPromptStage() {
+      document.getElementById('stageBody').innerHTML = `
+        <div class="space-y-6 py-4">
+          <div class="space-y-3 text-center">
+            <p class="text-xs text-muted dark:text-dmuted max-w-md mx-auto leading-relaxed">${stageScenario.situation}</p>
+            <blockquote class="font-editorial text-2xl sm:text-3xl font-medium leading-snug tracking-tight">${stageScenario.line}</blockquote>
+          </div>
+
+          <div id="stageVolleyThread" class="${stageVolleyTurns.length ? '' : 'hidden'} space-y-2.5 max-w-md mx-auto w-full">
+            ${stageVolleyTurns.map(t => `
+              <div class="text-sm px-4 py-2.5 rounded-2xl ${t.role === 'you' ? 'bg-ink dark:bg-dink text-canvas dark:text-dcanvas ml-8' : 'card-elevated mr-8'}">
+                <span class="text-[10px] uppercase tracking-wider opacity-60 block mb-0.5">${t.role === 'you' ? 'You' : 'Mate'}</span>
+                ${t.text}
+              </div>
+            `).join('')}
+          </div>
+
+          <div id="stageRapidList" class="${stageRapidLines.length ? '' : 'hidden'} space-y-1.5 max-w-md mx-auto w-full">
+            ${stageRapidLines.map((l, i) => `<div class="text-xs px-3.5 py-2 rounded-xl bg-tint/70 dark:bg-dtint"><strong>#${i + 1}</strong> ${l}</div>`).join('')}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('stageFooter').innerHTML = `
+        <div class="space-y-3">
+          <div id="stageTypeWrap" class="${stageTypingVisible ? 'flex' : 'hidden'} gap-2 items-center">
+            <input id="stageTextInput" type="text" placeholder="Type your line..." class="flex-1 rounded-2xl card-elevated px-4 py-3 text-sm focus:outline-none" onkeydown="if(event.key==='Enter') submitStageBanter()" />
+            <button id="stageSendBtn" onclick="submitStageBanter()" class="pressable px-4 py-3 rounded-2xl bg-accent dark:bg-accent-dark text-white text-xs font-medium">Send</button>
+          </div>
+
+          <div class="flex items-center justify-between">
+            <button onclick="muteStageScenario()" class="text-xs text-subtle hover:text-ink">Mute</button>
+
+            <button id="stageMicBtn" onclick="triggerStageVoice()" class="pressable w-16 h-16 rounded-full bg-accent dark:bg-accent-dark text-white shadow-lg flex items-center justify-center">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
+            </button>
+
+            <div class="flex flex-col items-end gap-1">
+              <button onclick="stageTypingVisible=!stageTypingVisible;renderBanterPromptStage();document.getElementById('stageTextInput')?.focus()" class="text-xs font-medium text-muted dark:text-dmuted">${stageTypingVisible ? 'Hide keyboard' : 'Type instead'}</button>
+              <button onclick="clearInterval(stageTimer);renderBanterRevealStage('')" class="text-[11px] text-subtle">Show models</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function triggerStageVoice() {
+      toggleDictation(null, 'stageMicBtn', (transcript) => {
+        if (transcript) {
+          stageTypingVisible = true;
+          renderBanterPromptStage();
+          const el = document.getElementById('stageTextInput');
+          if (el) el.value = transcript;
+          submitStageBanter(transcript);
+        }
+      });
+    }
+
+    function startStageTimer(totalSec) {
+      clearInterval(stageTimer);
+      const totalMs = totalSec * 1000;
+      stageStartTime = Date.now();
+      const bar = document.getElementById('stageProgressBar');
+      const txt = document.getElementById('stageTimerText');
+      stageTimer = setInterval(() => {
+        const rem = Math.max(0, totalMs - (Date.now() - stageStartTime));
+        bar.style.width = (rem / totalMs * 100) + '%';
+        txt.textContent = (rem / 1000).toFixed(1) + 's';
+        if (rem <= 0) {
+          clearInterval(stageTimer);
+          txt.textContent = '0.0s';
+          playTone('chime');
+        }
+      }, 100);
+    }
+
+    async function submitStageBanter(overrideText = null) {
+      const inp = document.getElementById('stageTextInput');
+      const text = (overrideText ?? inp?.value ?? '').trim();
+      if (!text) return;
+      playTone('tick');
+
+      if (stageDrill === 'rapid8') {
+        stageRapidLines.push(text);
+        if (stageRapidLines.length >= 8) {
+          clearInterval(stageTimer);
+          stageLastLine = text;
+          recordStageRep();
+          renderBanterRevealStage(text);
+        } else {
+          renderBanterPromptStage();
+          document.getElementById('stageTextInput')?.focus();
+        }
+        return;
+      }
+
+      if (stageDrill === 'volley' && stageVolleyTurns.filter(t => t.role === 'you').length < 2) {
+        clearInterval(stageTimer);
+        stageVolleyTurns.push({ role: 'you', text });
+        stageLastLine = text;
+        renderBanterPromptStage();
+
+        let reply = '';
+        try {
+          reply = await callGemini(
+            `Scenario: ${stageScenario.situation}\nOpener: ${stageScenario.line}\nRally:\n${stageVolleyTurns.map(t => `${t.role}: ${t.text}`).join('\n')}\n\nReply in 1 short, dry UK/Aussie sentence (max 15 words) that pushes back or escalates playfully.`,
+            'Quick-witted UK/Aussie conversational partner.'
+          );
+        } catch (e) {
+          const fb = ['"Bold claim—got any proof to back that up?"', '"Fair play, you\'ve clearly rehearsed that one."'];
+          reply = fb[stageVolleyTurns.length % fb.length];
+        }
+        stageVolleyTurns.push({ role: 'partner', text: reply });
+        renderBanterPromptStage();
+        speakText(reply);
+        startStageTimer(pressureSec);
+        return;
+      }
+
+      clearInterval(stageTimer);
+      stageLastLine = text;
+      recordStageRep();
+      renderBanterRevealStage(text);
+    }
+
+    function recordStageRep() {
+      const sec = Math.min(30, (Date.now() - stageStartTime) / 1000);
+      appData.stats.reps += 1;
+      appData.stats.totalResponseSec += sec;
+      appData.stats.timedReps += 1;
+      saveData();
+    }
+
+    function muteStageScenario() {
+      if (!stageScenario) return;
+      appData.mutedScenarios.push(stageScenario.id);
+      saveData();
+      showToast('Scenario muted.');
+      loadNextStageScenario();
+    }
+
+    function renderBanterRevealStage(userLine) {
+      const key = (stageScenario.context || '').toLowerCase().split('/')[0];
+      const bridgeStory = appData.stories.find(s => (s.context || '').toLowerCase().includes(key));
+
+      const flavors = [
+        ['British Deadpan', stageScenario.answers.british],
+        ['Aussie Cheeky', stageScenario.answers.aussie],
+        ['Pivot & Bounce', stageScenario.answers.pivot]
+      ];
+
+      document.getElementById('stageBody').innerHTML = `
+        <div class="space-y-4 py-2 animate-sheet">
+          ${userLine ? `
+            <div class="card-elevated rounded-3xl p-5 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-medium uppercase tracking-wider text-subtle">Your Line</span>
+                <div class="flex items-center gap-3">
+                  <button onclick="saveQuip('${userLine.replace(/'/g, "\\'")}', '${stageScenario.context}', 'You')" class="text-xs text-muted hover:text-accent">Save to Vault</button>
+                  <button id="stageAuditBtn" onclick="runStageRuthlessAudit()" class="pressable px-3 py-1.5 rounded-full bg-ink dark:bg-dink text-canvas dark:text-dcanvas text-xs font-medium">Ruthless AI Audit</button>
+                </div>
+              </div>
+              <p class="font-editorial text-xl">"${userLine}"</p>
+              <div id="stageAuditOut" class="hidden pt-3 border-t hairline space-y-3 text-xs"></div>
+            </div>
+
+            <div id="stageRedeemBox" class="hidden card-elevated rounded-3xl p-4 space-y-2.5 border border-accent/20">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-medium uppercase tracking-wider text-accent dark:text-accent-dark">5s Constraint-Locked Redeem It</span>
+                <span id="stageRedeemTimer" class="text-xs font-medium tabular text-accent">5.0s</span>
+              </div>
+              <p id="stageRedeemConstraint" class="text-xs font-medium"></p>
+              <div class="flex gap-2">
+                <input id="stageRedeemInput" type="text" placeholder="Sharper 2nd take..." class="flex-1 rounded-xl bg-tint/70 dark:bg-dtint px-3 py-2 text-xs focus:outline-none" />
+                <button onclick="clearInterval(window._redeemInt);showToast('2nd take locked.');document.getElementById('stageRedeemBox').classList.add('hidden')" class="pressable px-3 py-2 rounded-xl bg-accent dark:bg-accent-dark text-white text-xs font-medium">Lock</button>
+              </div>
+            </div>
+          ` : ''}
+
+          ${bridgeStory ? `
+            <div class="p-4 rounded-2xl bg-accent-soft dark:bg-accent-dark/15 flex items-center justify-between gap-3">
+              <span class="text-xs text-accent dark:text-accent-dark">Story Bridge: <strong>${bridgeStory.title}</strong></span>
+              <span class="text-[11px] text-accent/80 dark:text-accent-dark/80 truncate max-w-[160px]">"${bridgeStory.hook}"</span>
+            </div>
+          ` : ''}
+
+          <div class="card-elevated rounded-3xl p-5 space-y-3">
+            <span class="text-[10px] font-medium uppercase tracking-wider text-subtle">3-Flavor Models</span>
+            <div class="space-y-2.5">
+              ${flavors.map(([lbl, line]) => `
+                <div class="p-3.5 rounded-2xl bg-tint/60 dark:bg-dtint flex items-start justify-between gap-3">
+                  <div>
+                    <span class="text-[10px] uppercase tracking-wider text-accent dark:text-accent-dark">${lbl}</span>
+                    <p class="text-sm mt-0.5">${line}</p>
+                  </div>
+                  <button onclick="saveQuip('${line.replace(/'/g, "\\'").replace(/"/g, '&quot;')}', '${stageScenario.context}', 'Model')" class="text-xs text-subtle hover:text-accent shrink-0">Save</button>
+                </div>
+              `).join('')}
+            </div>
+            <p class="text-xs text-muted dark:text-dmuted pt-2 border-t hairline"><strong>Mechanic:</strong> ${stageScenario.why}</p>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('stageFooter').innerHTML = `
+        <div class="flex items-center justify-between gap-3">
+          <button onclick="muteStageScenario()" class="text-xs text-subtle">Mute</button>
+          <button onclick="loadNextStageScenario()" class="pressable flex-1 py-3.5 rounded-2xl bg-ink dark:bg-dink text-canvas dark:text-dcanvas text-sm font-medium">Next Prompt &rarr;</button>
+        </div>
+      `;
+    }
+
+    async function runStageRuthlessAudit() {
+      const btn = document.getElementById('stageAuditBtn');
+      const out = document.getElementById('stageAuditOut');
+      btn.disabled = true; btn.textContent = 'Auditing...';
+      out.classList.remove('hidden');
+      out.innerHTML = `<p class="text-subtle">Running zero-flattery diagnostic...</p>`;
+
+      const schema = {
+        type: 'OBJECT',
+        properties: {
+          economy: { type: 'INTEGER' }, warmthVsEdge: { type: 'INTEGER' }, surprise: { type: 'INTEGER' }, timing: { type: 'INTEGER' },
+          banterKillers: { type: 'ARRAY', items: { type: 'STRING' } },
+          honestCritique: { type: 'STRING' }, guillotineTrim: { type: 'STRING' }, redeemConstraint: { type: 'STRING' }
+        },
+        required: ['economy', 'warmthVsEdge', 'surprise', 'timing', 'banterKillers', 'honestCritique', 'guillotineTrim', 'redeemConstraint']
+      };
+
+      try {
+        const r = await callGemini(
+          `Scenario (${stageScenario.context}): ${stageScenario.situation}\nOpener: ${stageScenario.line}\nUser's line: "${stageLastLine}"\n\nScore harshly out of 10. Tag banterKillers only from: ["Wordy", "Got defensive", "Explained the joke", "Too polite/safe", "Tried too hard"]. In guillotineTrim, trim the USER'S EXACT IDEA to be punchier. In redeemConstraint, give a surgical 1-line constraint for a 5s redo.`,
+          'Ruthless, zero-flattery UK/Aussie comedy & banter coach. Never cheerlead.',
+          schema
+        );
+        (r.banterKillers || []).forEach(k => { if (appData.stats.weaknesses[k] !== undefined) appData.stats.weaknesses[k] += 1; });
+        saveData();
+
+        out.innerHTML = `
+          <div class="grid grid-cols-4 gap-2 text-center tabular">
+            <div class="p-2 rounded-xl bg-tint/70 dark:bg-dtint"><div class="font-semibold">${r.economy}/10</div><div class="text-[10px] text-subtle">Economy</div></div>
+            <div class="p-2 rounded-xl bg-tint/70 dark:bg-dtint"><div class="font-semibold">${r.warmthVsEdge}/10</div><div class="text-[10px] text-subtle">Warmth</div></div>
+            <div class="p-2 rounded-xl bg-tint/70 dark:bg-dtint"><div class="font-semibold">${r.surprise}/10</div><div class="text-[10px] text-subtle">Surprise</div></div>
+            <div class="p-2 rounded-xl bg-tint/70 dark:bg-dtint"><div class="font-semibold">${r.timing}/10</div><div class="text-[10px] text-subtle">Timing</div></div>
+          </div>
+          ${r.banterKillers?.length ? `<div class="flex flex-wrap gap-1.5">${r.banterKillers.map(k => `<span class="px-2 py-0.5 rounded-full bg-accent-soft dark:bg-accent-dark/15 text-accent dark:text-accent-dark font-medium">${k}</span>`).join('')}</div>` : ''}
+          <p class="text-ink dark:text-dink leading-relaxed">${r.honestCritique}</p>
+          <div class="p-3 rounded-2xl bg-tint/70 dark:bg-dtint">
+            <span class="text-[10px] uppercase tracking-wider text-accent dark:text-accent-dark">Guillotine Trim</span>
+            <p class="font-editorial text-base mt-0.5">"${r.guillotineTrim}"</p>
+          </div>
+        `;
+        startStageRedeem(r.redeemConstraint);
+      } catch (e) {
+        out.innerHTML = `<p class="text-muted">AI Coach offline. Try the 5s constraint redo below.</p>`;
+        startStageRedeem('Redo your line in under 7 words with zero justification.');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Ruthless AI Audit';
+      }
+    }
+
+    function startStageRedeem(constraint) {
+      clearInterval(window._redeemInt);
+      document.getElementById('stageRedeemConstraint').textContent = constraint;
+      document.getElementById('stageRedeemBox').classList.remove('hidden');
+      let left = 5.0;
+      const el = document.getElementById('stageRedeemTimer');
+      window._redeemInt = setInterval(() => {
+        left = Math.max(0, left - 0.1);
+        if (el) el.textContent = left.toFixed(1) + 's';
+        if (left <= 0) clearInterval(window._redeemInt);
+      }, 100);
+    }
+
+    // =========================================================================
+    // 12. TAB 4: VAULT & 60s PRE-SOCIAL SCAN
+    // =========================================================================
+    function saveQuip(text, tag = 'General', source = 'You') {
+      const clean = text.replace(/^"|"$/g, '').trim();
+      if (!clean) return;
+      playTone('tick');
+      appData.quips.unshift({ id: 'q-' + Date.now(), text: clean, tag, source, fieldStatus: 'untested', createdAt: Date.now() });
+      saveData();
+      showToast('Saved to Vault.');
+    }
+
+    function addCustomQuip() {
+      const t = document.getElementById('newQuipText');
+      const g = document.getElementById('newQuipTag');
+      if (!t.value.trim()) return;
+      saveQuip(t.value.trim(), g.value.trim() || 'Everyday', 'You');
+      t.value = ''; g.value = '';
+      renderVaultTab();
+    }
+
+    function cycleQuipField(id) {
+      const q = appData.quips.find(x => x.id === id);
+      if (!q) return;
+      playTone('tick');
+      const order = ['untested', 'landed', 'flat'];
+      q.fieldStatus = order[(order.indexOf(q.fieldStatus || 'untested') + 1) % 3];
+      saveData();
+      renderVaultTab();
+    }
+
+    function deleteQuip(id) {
+      appData.quips = appData.quips.filter(q => q.id !== id);
+      saveData();
+      renderVaultTab();
+    }
+
+    function renderVaultTab() {
+      document.getElementById('vaultReps').textContent = appData.stats.reps;
+      document.getElementById('vaultStories').textContent = appData.stories.length;
+      document.getElementById('vaultStreak').textContent = appData.stats.streakDays + 'd';
+      document.getElementById('vaultAvgSpeed').textContent = appData.stats.timedReps > 0
+        ? (appData.stats.totalResponseSec / appData.stats.timedReps).toFixed(1) + 's avg speed' : '-- avg speed';
+
+      const wEntries = Object.entries(appData.stats.weaknesses || {});
+      const maxW = Math.max(1, ...wEntries.map(([, v]) => v));
+      document.getElementById('vaultWeaknesses').innerHTML = wEntries.map(([k, v]) => `
+        <div class="flex items-center gap-3">
+          <span class="w-28 text-muted dark:text-dmuted truncate">${k}</span>
+          <div class="flex-1 h-1.5 rounded-full bg-tint dark:bg-dtint overflow-hidden">
+            <div class="h-full bg-accent dark:bg-accent-dark rounded-full" style="width:${(v / maxW) * 100}%"></div>
+          </div>
+          <span class="w-5 text-right tabular text-subtle">${v}</span>
+        </div>
+      `).join('');
+
+      document.getElementById('vaultQuipsList').innerHTML = appData.quips.map(q => {
+        const dot = q.fieldStatus === 'landed' ? 'bg-landed' : q.fieldStatus === 'flat' ? 'bg-accent' : 'bg-subtle/40';
+        return `
+          <div class="card-elevated rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div class="space-y-0.5">
+              <p class="font-editorial text-base leading-snug">"${q.text}"</p>
+              <span class="text-[11px] text-subtle">${q.tag}</span>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <button onclick="cycleQuipField('${q.id}')" class="pressable inline-flex items-center gap-1.5 text-[11px] text-muted capitalize">
+                <span class="w-1.5 h-1.5 rounded-full ${dot}"></span>
+                ${q.fieldStatus || 'untested'}
+              </button>
+              <button onclick="deleteQuip('${q.id}')" class="text-subtle hover:text-accent">&times;</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openQuipScanOverlay() {
+      playTone('tick');
+      document.getElementById('scanOverlayBody').innerHTML = appData.quips.map(q => `
+        <div class="py-5 first:pt-0 space-y-1">
+          <span class="text-[10px] uppercase tracking-wider text-accent dark:text-accent-dark">${q.tag}</span>
+          <p class="font-editorial text-2xl leading-snug">"${q.text}"</p>
+        </div>
+      `).join('');
+      document.getElementById('scanOverlay').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 13. SETTINGS & BACKUP SHEET
+    // =========================================================================
+    function openSettingsSheet() {
+      openGenericSheet(`
+        <div class="flex items-center justify-between">
+          <h3 class="font-editorial text-2xl font-medium">Settings</h3>
+          <button onclick="closeGenericSheet()" class="text-sm text-muted">Done</button>
+        </div>
+
+        <div class="space-y-3 divide-y hairline text-sm">
+          <div class="flex items-center justify-between py-2">
+            <span>Warm Charcoal Dark Mode</span>
+            <button onclick="appData.settings.theme=appData.settings.theme==='dark'?'light':'dark';applyTheme(appData.settings.theme);saveData();playTone('tick');openSettingsSheet()" class="pressable px-3 py-1.5 rounded-full bg-tint dark:bg-dtint text-xs font-medium">${appData.settings.theme === 'dark' ? 'On' : 'Off'}</button>
+          </div>
+          <div class="flex items-center justify-between py-3">
+            <span>Subtle Tactile Sounds</span>
+            <button onclick="appData.settings.sounds=!appData.settings.sounds;saveData();playTone('tick');openSettingsSheet()" class="pressable px-3 py-1.5 rounded-full bg-tint dark:bg-dtint text-xs font-medium">${appData.settings.sounds ? 'On' : 'Off'}</button>
+          </div>
+          <div class="flex items-center justify-between py-3">
+            <span>Read-Aloud Voice</span>
+            <button onclick="toggleReadAloud();openSettingsSheet()" class="pressable px-3 py-1.5 rounded-full bg-tint dark:bg-dtint text-xs font-medium">${appData.settings.readAloud ? 'On' : 'Off'}</button>
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t hairline">
+          <label class="block text-xs font-medium">Optional Gemini API Key (Standalone / PWA)</label>
+          <div class="flex gap-2">
+            <input id="settingsApiKey" type="password" value="${appData.settings.apiKey || ''}" placeholder="Leave blank in preview..." class="flex-1 rounded-xl bg-tint/70 dark:bg-dtint px-3 py-2 text-xs focus:outline-none" />
+            <button onclick="appData.settings.apiKey=document.getElementById('settingsApiKey').value.trim();saveData();showToast('Key saved.')" class="pressable px-3.5 py-2 rounded-xl bg-ink dark:bg-dink text-canvas dark:text-dcanvas text-xs font-medium">Save</button>
+          </div>
+        </div>
+
+        <div class="space-y-2.5 pt-2 border-t hairline">
+          <span class="block text-xs font-medium">Backup &amp; Restore (Schema v2)</span>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="exportBackup()" class="pressable py-2.5 rounded-xl bg-accent dark:bg-accent-dark text-white text-xs font-medium">Export JSON</button>
+            <label class="pressable py-2.5 rounded-xl bg-tint dark:bg-dtint text-center text-xs font-medium cursor-pointer">
+              Import JSON
+              <input type="file" accept=".json" class="hidden" onchange="importBackup(event)" />
+            </label>
+          </div>
+          <button onclick="restoreStarterExamples()" class="w-full py-2 text-xs text-muted hover:text-ink">Restore Starter Examples</button>
+        </div>
+      `);
+    }
+
+    function restoreStarterExamples() {
+      const ids = new Set(appData.stories.map(s => s.id));
+      const missing = JSON.parse(JSON.stringify(STARTER_STORIES)).filter(s => !ids.has(s.id));
+      appData.stories.push(...missing);
+      saveData();
+      showToast(missing.length ? `Restored ${missing.length} starter examples.` : 'All starter examples already present.');
+      if (currentTab === 'stories') renderStoriesTab();
+    }
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `wit-and-bank-v2-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup exported.');
+    }
+
+    function importBackup(e) {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = (ev) => {
+        try {
+          appData = migrateToV2(JSON.parse(ev.target.result));
+          saveData();
+          applyTheme(appData.settings.theme);
+          closeGenericSheet();
+          switchTab(currentTab);
+          showToast(`Imported ${appData.stories.length} stories.`);
+        } catch (err) {
+          showToast('Invalid JSON backup.');
+        }
+        e.target.value = '';
+      };
+      r.readAsText(f);
+    }
+
+    // =========================================================================
+    // 14. INIT
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadData();
+      switchTab('today');
+    });
+  </script>
+</body>
+</html>
