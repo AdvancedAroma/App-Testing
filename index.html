@@ -542,6 +542,7 @@
           { id: 'q-4', text: 'Chlorine is basically my signature scent now.', tag: 'Swim Lessons', source: 'Model', fieldStatus: 'untested', createdAt: Date.now() }
         ],
         mutedScenarios: [],
+        seenScenarios: [],
         customPacks: [],
         stats: {
           reps: 0, totalResponseSec: 0, timedReps: 0, streakDays: 1,
@@ -590,6 +591,7 @@
         homework: Array.isArray(raw.homework) ? raw.homework : [],
         quips,
         mutedScenarios: Array.isArray(raw.mutedScenarios) ? raw.mutedScenarios : [],
+        seenScenarios: Array.isArray(raw.seenScenarios) ? raw.seenScenarios : [],
         customPacks: Array.isArray(raw.customPacks) ? raw.customPacks : [],
         stats: {
           reps: raw.stats?.reps ?? raw.stats?.repsCompleted ?? 0,
@@ -659,7 +661,7 @@
           osc.stop(now + 0.04);
         } else if (type === 'chime') {
           osc.type = 'sine';
-          osc.frequency.setValueAtTime(587.33, now); // D5
+          osc.frequency.setValueAtTime(587.33, now);
           osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
           gain.gain.setValueAtTime(0.06, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
@@ -773,7 +775,7 @@
     }
 
     // =========================================================================
-    // 5. 85+ HAND-CRAFTED ZERO-CLICHÉ UK/AUSSIE SCENARIOS
+    // 5. 115+ HAND-CRAFTED ZERO-CLICHÉ UK/AUSSIE SCENARIOS
     // =========================================================================
     const RAW_SCENARIOS = [
       // SWIM LESSONS (8)
@@ -866,7 +868,7 @@
       ['wr2','volley','Waiting Room','Mechanic\'s waiting room. The TV is muted on daytime infomercials.','"Thrilling TV in here."','"Really considering buying that mop, to be honest."','"Nothing passes the time like silent blender commercials."','"Peak entertainment. Big job on the car or just a service?"','Absurd sincerity about boring TV.'],
       ['wr3','volley','Waiting Room','Airport gate, boarding delayed another 45 minutes. Stranger beside you sighs.','"Here we go again."','"Minor logistical hiccup, really."','"At this rate we\'ll be best mates by the time we board."','"Brutal. Heading home or escaping somewhere nice?"','Classic understatement + warm pivot.'],
 
-      // THREAD PULLING (8)
+      // THREAD PULLING (12)
       ['tp1','thread','Coffee/Walks','Tap a thread (rain · waiting · oat milk) and riff in 5s.','"We tried that new café on Sunday, stood in the rain for 20 minutes, and they\'d run out of oat milk."','"Twenty minutes in the rain for cow\'s milk? Grounds for a royal commission."','"Nothing humbles a weekend like queuing in the rain for disappointment."','"Brutal—was the coffee at least good, or pure regret?"','Latch onto one vivid detail instead of responding to the whole sentence.'],
       ['tp2','thread','Pub/Friends','Tap a thread (Sunday · wardrobe · leftover screws).','"Spent my whole Sunday assembling a wardrobe and now I have three leftover screws."','"Three leftover screws just means you\'re more efficient than IKEA."','"Ah, the classic \'spare parts\'—just don\'t lean on it."','"Dangerous game. Still speaking to whoever helped you build it?"','Pick the funniest micro-detail ("three leftover screws").'],
       ['tp3','thread','Work','Tap a thread (5am · airport · wrong terminal).','"Got to the airport at 5am this morning and realised I was at the wrong terminal."','"Nothing wakes you up faster than an unscheduled sprint."','"Honestly, 5am brains shouldn\'t be trusted with logistics."','"Nightmare—did you make the flight or are we talking full meltdown?"','Zoom into the 5am logic or the sprint.'],
@@ -875,28 +877,56 @@
       ['tp6','thread','Swim Lessons','Tap a thread (shark goggles · 8am · too fast).','"Bought him brand-new shark goggles and he refused to wear them because they looked too fast."','"Honestly, respect a kid who knows his own speed limit."','"Too fast is a very valid safety concern at 8am."','"Haha, brilliant logic. What did you end up negotiating?"','Treat the kid\'s absurd logic as totally reasonable.'],
       ['tp7','thread','Work','Tap a thread (Zoom · 3 mins on mute · dog barking).','"Was giving a big update on Zoom, talked for three minutes on mute while my dog barked at a pigeon."','"Honestly, the dog probably made a stronger point."','"Three minutes on mute is a rite of passage—at least you looked passionate."','"Brutal. Did anyone tell you, or just let you mime?"','Playful teasing on the dog or the miming.'],
       ['tp8','thread','Bumping In','Tap a thread (new gym · stairs · sore).','"Signed up for a new gym this week and now I can\'t walk down stairs properly."','"Nothing says peak health like walking like a penguin."','"Just tell people you\'re doing a very committed robot impression."','"Worth it though? Or already eyeing the cancellation form?"','Vivid visual comparison ("penguin").'],
+      ['tp9','thread','Elevator/Lobby','Tap a thread (parcel · neighbour · 40 rolls of toilet paper).','"Accidentally had my delivery sent to number 14 and had to collect 40 rolls of toilet paper from a stranger."','"Strong first impression. Now they know you\'re prepared."','"Honestly, nothing builds neighbourly trust like bulk paper goods."','"Brutal—did you make eye contact or just sprint?"','Zero in on the sheer absurdity of the item.'],
+      ['tp10','thread','Daycare','Tap a thread (sandpit · shoes · half a kilo).','"Tipped his shoes out after daycare and got roughly half a kilo of sand on the kitchen floor."','"Free backyard renovation, one shoe at a time."','"At this point you own a small coastal property."','"Classic. Did you find a stray Lego in there too?"','Reframe the sand as an asset or construction project.'],
+      ['tp11','thread','Kids\' Party','Tap a thread (bouncy castle · dad · hamstring).','"My mate tried to do a backflip in the bouncy castle and pulled his hamstring in three seconds."','"The bouncy castle claims another overconfident dad."','"Three seconds is actually a decent run past thirty."','"Brutal—did he crawl out with dignity or full stretcher?"','Mock-documentary commentary on dad hubris.'],
+      ['tp12','thread','Long Time No See','Tap a thread (moved suburbs · new bakery · financial ruin).','"We moved two suburbs over and now live thirty seconds from a French bakery, so we\'re financially ruined."','"Worth it—can\'t put a price on emergency croissants."','"Honestly, that\'s a zoning hazard."','"Dangerous proximity. What\'s the damage per week?"','Treat the bakery like a legitimate public hazard.'],
 
-      // BOMB RECOVERY (6)
+      // BOMB RECOVERY (18)
       ['br1','bomb','Pub/Friends','You drop a dry pun at dinner. Total silence. One person blinks slowly.','[Awkward 3-second silence after your joke]','"Tough room. I\'ll see myself out."','"Right, I\'ll just quietly retire from comedy."','"Okay, that one sounded way better in my head—anyway, what were you saying?"','Acknowledging a flat joke calmly is often funnier than the original joke.'],
       ['br2','bomb','Work','You make a cheeky comment in a meeting and realise nobody else is laughing.','[Polite blank stares around the table]','"Alright, noted—saving the material for Friday."','"And that\'s why they don\'t let me host the town hall."','"Fair enough, back to the actual numbers..."','Self-deprecation + instant move-on shows total composure.'],
       ['br3','bomb','Playground','You make a sarcastic remark to a parent who takes it 100% literally.','"Oh really? I didn\'t know they did that!"','"Ah, sorry—terrible deadpan, I was completely making that up."','"My bad, my sarcasm font wasn\'t turned on."','"Haha, totally joking—clearly need to work on my delivery."','Warmly owning your deadpan prevents awkwardness.'],
       ['br4','bomb','Pub/Friends','You start telling a story, lose the thread halfway, and realise it\'s going nowhere.','"...and yeah, anyway, so that happened."','"Moral of the story: absolutely nothing. Thanks for coming to my TED Talk."','"Look, it was thrilling if you were there."','"I promise I have better stories—your turn to save us."','Calling out your own rambling gets a genuine laugh.'],
       ['br5','bomb','Bumping In','You go for a fist bump while they go for a handshake—awkward turkey-hand collision.','[Awkward hand-grab fumble]','"Paper beats rock. You win."','"Smooth. Let\'s never speak of that again."','"Strong start—how\'ve you been?"','Classic 4-word recovery ("Paper beats rock").'],
       ['br6','bomb','Work','You wave enthusiastically at someone on Zoom who was actually adjusting their camera.','[They look confused]','"Just checking my hand still works."','"Aggressive friendliness—my brand."','"Anyway, good to see you!"','Quick, zero-shame deflection.'],
+      ['br7','bomb','Pub/Friends','You try to jump into a group story with a punchline, but someone talks right over you and only one person heard it flop.','[Half-heard joke dies quietly in the corner]','"Alright, keeping that one as a private performance."','"Just testing the acoustics over here."','"Anyway—carry on, yours was better."','Treat a talked-over flop as a tiny private bit; zero sulking.'],
+      ['br8','bomb','Work','You make a light joke about a project, then immediately learn the person next to you actually built it.','"Actually, I designed that rollout."','"Well—bold, brave work. Clearly I\'m not the target market."','"Ah, foot straight in mouth. Let me buy the next coffee."','"Fair play—tell me what I\'m missing, because I clearly jumped the gun."','Zero squirming: own the miss cleanly and hand them the floor.'],
+      ['br9','bomb','Coffee/Walks','You accidentally call a regular acquaintance by the wrong name—and catch yourself mid-word.','"Actually it\'s Mark."','"Mark. I have no idea where Greg came from—long week."','"Mark! My brain\'s running on yesterday\'s software."','"So sorry, Mark—completely short-circuited there. How\'s the week?"','Brief, unfussed correction beats over-apologising for 30 seconds.'],
+      ['br10','bomb','Swim Lessons','You tease another parent lightly about being late, and they look genuinely frazzled.','"Yeah, it\'s been a nightmare morning."','"Ah, sorry—cheap shot. You made it, that\'s the main thing."','"Rough one. Forget I spoke—need a coffee after this?"','"Brutal. Honestly, getting here at all counts as a win."','Reading the room fast and pivoting to genuine warmth.'],
+      ['br11','bomb','Elevator/Lobby','You say "Have a great weekend!" to a colleague—on a Tuesday afternoon.','"Bit early, isn\'t it? It\'s Tuesday."','"Manifesting it early."','"Pure optimism. See you tomorrow."','"Wishful thinking—clearly my brain\'s already checked out."','Two-word deadpan ("Manifesting it early") flips a brain-fart into a win.'],
+      ['br12','bomb','Bumping In','You finish chatting with someone, say "See ya!", and then walk in the exact same direction for 40 metres.','[Awkward side-by-side walk after saying goodbye]','"Right—round two, then."','"Well, that goodbye was wildly premature."','"Shall we pretend we just met again? Where are you headed?"','Naming the shared awkwardness immediately breaks the tension.'],
+      ['br13','bomb','Pub/Friends','Your voice cracks slightly right on the punchline of a story.','[Table smirks at the voice crack]','"Puberty\'s hitting late this year."','"Added a little musical flair for you there."','"Ignoring that entirely—anyway, you get the idea."','Laughing at a physical slip signals total ease.'],
+      ['br14','bomb','Kids\' Party','You make a dry joke about how noisy the party is—to the host who just spent $600 on it.','"Haha, yeah, we went all out this year!"','"Honestly, the kids are having the time of their lives—worth every decibel."','"Fair play, they\'re loving it. You\'ve set a dangerously high bar for the rest of us."','"Total hit with the kids though—how are you holding up?"','Smooth pivot from accidental critique to genuine compliment.'],
+      ['br15','bomb','Work','You misread a Slack/email thread and confidently answer a question nobody asked in a live meeting.','"Ah, we actually sorted that yesterday—we\'re on Q3 now."','"Fantastic, glad we\'re aligned on the past. Catch me up on Q3."','"Love bringing yesterday\'s news with today\'s confidence."','"My bad—clearly skipped a chapter. Where are we at on Q3?"','Dry ownership without making excuses.'],
+      ['br16','bomb','Daycare','You go to lean casually against the doorframe while chatting, miss slightly, and stumble.','[Other parent raises an eyebrow]','"Just testing the structural integrity."','"Graceful as ever before nine."','"Clearly need a second coffee—anyway, have a good one!"','Instant deadpan beats pretending nothing happened.'],
+      ['br17','bomb','Long Time No See','You ask "How\'s [Ex-Partner]?" and they pause: "We actually split up last year."','"Oh—we broke up about a year ago."','"Ah, sorry—clearly my updates are running a year behind. How are you doing?"','"My bad, totally out of the loop. Hope you\'re in a good spot now?"','"Foot straight in it—sorry about that. How\'s life been treating you lately?"','Calm, brief apology without making it dramatic or about you.'],
+      ['br18','bomb','Pub/Friends','You deliver a callback to a joke from earlier, and nobody remembers what you\'re referencing.','[Blank faces around the table]','"Right, only I remember 8:15pm. Moving on."','"Deep cut—clearly too niche for this crowd."','"Never mind, I\'m entertaining myself over here."','Dropping a missed callback cleanly keeps it effortless.'],
 
-      // CALLBACK PLANT (4)
+      // CALLBACK PLANT (10)
       ['cb1','callback','Pub/Friends','Turn 1 detail: Earlier they admitted they got chased by a swan. Now on Turn 4 they brag about horror movies.','"Honestly, I didn\'t even flinch once during the movie."','"Impressive—though let\'s see how you handle a swan."','"Brave in the cinema, different story near a pond."','"Fair play. Was there a swan in it, or were you safe?"','Callbacks reward listening and create instant inside jokes.'],
       ['cb2','callback','Work','Turn 1 detail: Earlier they admitted 14,000 unread emails. Now they brag about holiday planning.','"I\'ve got the whole itinerary colour-coded by hour."','"Shame none of that energy made it to your inbox."','"As long as the boarding pass isn\'t buried under 14,000 emails."','"Love it—just don\'t let your inbox plan the flights."','Playful callback to an earlier confession.'],
       ['cb3','callback','Playground','Turn 1 detail: Earlier they called their kid a "snack shark." Now the kid sprints toward the swings.','"Look at him go—full speed!"','"Someone must\'ve opened a packet of crackers over there."','"Careful, he\'s got the scent of a rice cake."','"Absolute rocket. Does he run on sultanas?"','Weaving back a phrase they used 5 minutes ago builds instant rapport.'],
       ['cb4','callback','Swim Lessons','Turn 1 detail: Earlier you joked about the 32°C pool sauna. Now you step into the freezing carpark.','"Brrr, freezing out here!"','"Miss the sauna already, honestly."','"Quick, back inside before we thaw out."','"Brutal contrast—straight to the heater?"','Simple environmental callback closes the loop cleanly.'],
+      ['cb5','callback','Coffee/Walks','Turn 1 detail: Earlier they joked they have zero sense of direction. Now they recommend a hidden café.','"It\'s tucked down this tiny laneway off Main Street."','"Right—so I should pack a compass and a flare, got it."','"Coming from you, I\'m budgeting an extra twenty minutes to find it."','"Sounds great—assuming I don\'t end up in the next suburb."','Teasing a self-admitted flaw they gave you permission to use.'],
+      ['cb6','callback','Work','Turn 1 detail: Earlier a colleague said their entire personality is "decaf after noon." Now they suggest a 3 PM brainstorm.','"Let\'s get everyone in a room at 3 and bring big energy."','"Big decaf energy, obviously."','"Brave scheduling that after your caffeine cut-off."','"I\'m in—I\'ll bring the herbal tea."','Tiny, effortless callback that shows you actually listen.'],
+      ['cb7','callback','Pub/Friends','Turn 1 detail: Earlier they confessed they bought an expensive pasta maker and used it once. Now they say they\'re getting into sourdough.','"I\'m thinking of getting properly into sourdough this month."','"Give it three weeks and it can keep the pasta maker company."','"Big move—is there still room in that cupboard next to the pasta machine?"','"Love the ambition. Should I book in for the one loaf you make?"','Playfully linking a new obsession to an old one.'],
+      ['cb8','callback','Bumping In','Turn 1 detail: Earlier they joked their dog runs the house. Now they say they have to head home early.','"Better head back—big afternoon ahead."','"Don\'t want to miss curfew with the boss."','"Fair enough, can\'t keep management waiting."','"Say hi to the landlord for me—great catching up!"','Reusing their joke as a warm sign-off.'],
+      ['cb9','callback','Daycare','Turn 1 detail: Earlier they mentioned their kid is obsessed with bin trucks. Now a loud truck rumbles past the gate.','"Whoa, noisy out here today!"','"Careful, you\'re about to lose them to the street."','"Free entertainment—might save you a trip to the park."','"Right on cue. Worth a five-minute watch?"','Tying an in-the-moment event back to something they shared.'],
+      ['cb10','callback','Kids\' Party','Turn 1 detail: Earlier you both joked about raiding the fairy bread. Now the host brings out the birthday cake.','"Save room for cake, everyone!"','"Bit late—we\'ve already peaked on fairy bread."','"We\'re professionals, we\'ll find room."','"Only if it\'s as good as the trestle table."','Inside-joke momentum turns strangers into allies fast.'],
 
-      // DEADPAN & ESCALATE (6)
+      // DEADPAN & ESCALATE (12)
       ['de1','deadpan','Work','Deadpan Understatement: You accidentally hit Reply All on a mildly sarcastic email to 80 people.','Colleague DMs: "Mate... did you just Reply All?"','"Just testing who\'s actually reading their emails."','"Thought I\'d spice up everyone\'s Friday. Updating LinkedIn now."','"Bold transparency initiative, wasn\'t it? How bad is it?"','Reframing a blunder as an intentional test.'],
       ['de2','deadpan','Coffee/Walks','Deadpan Understatement: Paper grocery bag rips in the rain; eggs smash on the pavement.','Passerby: "Oh no, rough day?"','"Just making an ambitious street omelette."','"Really nailing this whole adulting thing today."','"Not my finest hour—at least the rain\'s washing it away."','Absurdly calm reframing.'],
       ['de3','deadpan','Playground','Deadpan Understatement: Your toddler draws a permanent-marker mural on the white wall.','Partner freezes: "What happened?!"','"We\'ve gone for a more expressive feature wall."','"Banksy started somewhere—we might be sitting on a goldmine."','"Bold interior direction, right? Grab the magic eraser?"','Art/interior vocabulary lowers stress instantly.'],
       ['de4','deadpan','Pub/Friends','Deadpan Understatement: Your flight was delayed 6 hours and they lost your bag.','Friend texts: "How was the flight?"','"Minor logistical hiccup. Wouldn\'t give it five stars."','"Scenic route. My bag\'s having a better holiday than me."','"Airline and I aren\'t on speaking terms. How\'s your week?"','The bigger the disaster, the smaller the words.'],
       ['de5','deadpan','Pub/Friends','Agree & Escalate: A mate teases you for taking a photo of your brunch.','"Careful, it\'ll get cold before your followers see it."','"My mum demands proof I\'m eating vegetables."','"If I\'m paying twenty-five bucks for toast, it\'s getting a photoshoot."','"Fair call—phone\'s away. How\'s yours looking?"','Never defend; agree harder with a silly reason.'],
-      ['de6','deadpan','Bumping In','Agree & Escalate: You lock your keys in your car in the rain and call a mate for a lift.','Mate pulls up laughing: "How\'d you manage that?"','"Pure talent. Not everyone can pull it off in the rain."','"Just really wanted an excuse to hang out with you."','"Brain clocked off at 2pm. Coffee\'s on me."','Claiming "pure talent" for a silly mistake.']
+      ['de6','deadpan','Bumping In','Agree & Escalate: You lock your keys in your car in the rain and call a mate for a lift.','Mate pulls up laughing: "How\'d you manage that?"','"Pure talent. Not everyone can pull it off in the rain."','"Just really wanted an excuse to hang out with you."','"Brain clocked off at 2pm. Coffee\'s on me."','Claiming "pure talent" for a silly mistake.'],
+      ['de7','deadpan','Swim Lessons','Deadpan Understatement: Your kid refuses to enter the water for the entire 30-minute lesson and just sits on the step.','Another parent smiles: "Productive session?"','"Huge progress. Got both ankles wet."','"We\'re taking a very long-term view on swimming."','"Solid twenty-five minutes of supervising the pool. Yours have a good one?"','Treating zero progress like a strategic milestone.'],
+      ['de8','deadpan','Work','Agree & Escalate: A coworker teases you for having 47 browser tabs open on screen-share.','"Mate, how is your laptop still alive with those tabs?"','"Every tab is a promise I\'m not ready to break."','"If I close one, the whole company might go down."','"Emotional support tabs—don\'t judge. You a clean-desktop psychopath?"','Playful absurd commitment beats getting embarrassed.'],
+      ['de9','deadpan','Elevator/Lobby','Deadpan Understatement: You walk in completely soaked from a sudden downpour with a broken inside-out umbrella.','Lobby neighbour: "Bit wet out there?"','"Just a light mist, really."','"Umbrella gave up halfway. Respect its boundaries."','"Glorious day for a swim. Tell me you\'re staying inside?"','Classic British understatement against obvious visual chaos.'],
+      ['de10','deadpan','Pub/Friends','Agree & Escalate: A mate teases you for checking the menu online two days before dinner.','"Did you seriously already pick your main?"','"Main, starter, and a backup in case they\'re out of the gnocchi."','"I don\'t leave Friday night carbs to chance."','"Guilty—I like to arrive prepared. What are you eyeing?"','Doubling down on a nerdy habit makes it charming.'],
+      ['de11','deadpan','Daycare','Deadpan Understatement: You arrive at drop-off with coffee down your shirt and one shoe untied.','Educator smiles: "Busy morning?"','"Just leaning into the distressed look."','"Smooth sailing until 6:02am."','"Peak efficiency—everyone\'s here with pants on, so I\'m calling it."','Reframing chaos as a deliberate fashion choice.'],
+      ['de12','deadpan','Waiting Room','Deadpan Understatement: Your car makes a horrifying metallic screech pulling into the mechanic\'s bay.','Mechanic winces: "Sounds expensive."','"Thought it might just need a bit of WD-40."','"It\'s a feature—lets pedestrians know I\'m coming."','"Don\'t tell me that before I\'ve had my coffee. How bad are we talking?"','Dry optimism in the face of bad news.']
     ];
 
     function getAllScenarios() {
@@ -1665,7 +1695,11 @@
     let stageVolleyTurns = [];
     let stageRapidLines = [];
     let stageLastLine = '';
+    let stageSecondLine = '';
+    let stageLastConstraint = '';
+    let stageLastAudit = null;
     let stageTypingVisible = false;
+    let stageGeneratingFresh = false;
 
     function openStage() {
       document.getElementById('stageOverlay').classList.remove('hidden');
@@ -1832,17 +1866,96 @@
       stageVolleyTurns = [];
       stageRapidLines = [];
       stageLastLine = '';
+      stageSecondLine = '';
+      stageLastConstraint = '';
+      stageLastAudit = null;
       stageTypingVisible = false;
       openStage();
       loadNextStageScenario(forcedScenario);
     }
 
-    function loadNextStageScenario(forced = null) {
+    async function generateFreshDrillScenarios(drillId, contextFilter, autoLoadFirst = true) {
+      if (stageGeneratingFresh) return null;
+      stageGeneratingFresh = true;
+      const drillKey = drillId === 'rapid8' ? 'volley' : drillId;
+      const meta = DRILL_META.find(d => d.id === drillId);
+      const settingLabel = contextFilter === 'All' ? 'varied everyday settings (Pub/Friends, Work, Playground, Swim Lessons, Coffee/Walks, Bumping In, Elevator/Lobby)' : contextFilter;
+
+      const drillGuidance = {
+        volley: 'Everyday conversational opener where a quick, dry, warm comeback works.',
+        thread: 'A casual 2-sentence remark packed with 3 concrete details (put the 3 keywords in situation like "Tap a thread (a · b · c).") so the user can latch onto one vivid detail.',
+        bomb: 'An awkward social slip, flat joke, misread room, or minor embarrassment where the user must recover calmly with dry self-awareness (no sitcom clichés).',
+        callback: 'Start situation with "Turn 1 detail: Earlier they mentioned [specific quirk/confession]. Now on Turn 4..." so the user weaves the earlier detail back naturally.',
+        deadpan: 'Either a Deadpan Understatement (minor disaster) or Agree & Escalate (light tease) scenario.'
+      };
+
+      const prevLines = getAllScenarios().filter(s => s.drill === drillKey).slice(-12).map(s => s.line).join(' | ');
+
+      const schema = {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            context: { type: 'STRING' },
+            situation: { type: 'STRING' },
+            line: { type: 'STRING' },
+            british: { type: 'STRING' },
+            aussie: { type: 'STRING' },
+            pivot: { type: 'STRING' },
+            why: { type: 'STRING' }
+          },
+          required: ['context', 'situation', 'line', 'british', 'aussie', 'pivot', 'why']
+        }
+      };
+
+      if (autoLoadFirst) {
+        clearInterval(stageTimer);
+        document.getElementById('stageBody').innerHTML = `
+          <div class="text-center space-y-2 py-12 animate-fade">
+            <p class="font-editorial text-2xl">Generating 6 fresh ${meta?.title || 'Banter'} scenarios...</p>
+            <p class="text-xs text-muted dark:text-dmuted">Tailored to ${contextFilter === 'All' ? 'all settings' : contextFilter}</p>
+          </div>
+        `;
+      }
+
+      try {
+        const res = await callGemini(
+          `Generate 6 brand-new, grounded, zero-cliché UK/Australian banter scenarios for the "${meta?.title || drillKey}" drill.\nDrill format: ${drillGuidance[drillKey] || drillGuidance.volley}\nSetting: ${settingLabel}\nAvoid repeating any of these recent prompts: ${prevLines}`,
+          'Sharp UK/Aussie everyday comedy writer. Realistic, dry, warm, never corny or sitcom-like.',
+          schema
+        );
+        const scenarios = res.map((r, i) => ({
+          id: `ai-${drillKey}-${Date.now()}-${i}`,
+          drill: drillKey,
+          context: contextFilter === 'All' ? (r.context || 'Pub/Friends') : contextFilter,
+          situation: r.situation,
+          line: r.line,
+          answers: { british: r.british, aussie: r.aussie, pivot: r.pivot },
+          why: r.why
+        }));
+        appData.customPacks.push({ name: `Fresh ${meta?.title || drillKey}`, scenarios });
+        saveData();
+        playTone('chime');
+        showToast(`Added 6 fresh ${meta?.title || 'banter'} scenarios.`);
+        stageGeneratingFresh = false;
+        if (autoLoadFirst && scenarios.length) loadNextStageScenario(scenarios[0]);
+        return scenarios;
+      } catch (e) {
+        stageGeneratingFresh = false;
+        showToast('Could not generate fresh scenarios—reshuffling deck.');
+        return null;
+      }
+    }
+
+    async function loadNextStageScenario(forced = null) {
       clearInterval(stageTimer);
       clearInterval(window._redeemInt);
       stageVolleyTurns = [];
       stageRapidLines = [];
       stageLastLine = '';
+      stageSecondLine = '';
+      stageLastConstraint = '';
+      stageLastAudit = null;
 
       if (forced) {
         stageScenario = forced;
@@ -1852,8 +1965,29 @@
         let pool = all.filter(s => s.drill === key && (selectedBanterContext === 'All' || s.context === selectedBanterContext));
         if (!pool.length) pool = all.filter(s => s.drill === key);
         if (!pool.length) pool = all;
-        if (pool.length > 1 && stageScenario) pool = pool.filter(s => s.id !== stageScenario.id);
-        stageScenario = pool[Math.floor(Math.random() * pool.length)];
+
+        const seenSet = new Set(appData.seenScenarios || []);
+        let unseen = pool.filter(s => !seenSet.has(s.id));
+
+        if (unseen.length === 0) {
+          if (appData.settings.apiKey) {
+            const fresh = await generateFreshDrillScenarios(stageDrill, selectedBanterContext, true);
+            if (fresh && fresh.length) return;
+          }
+          // Offline or no key fallback: clear seen history for this pool so it reshuffles cleanly
+          const poolIds = new Set(pool.map(s => s.id));
+          appData.seenScenarios = (appData.seenScenarios || []).filter(id => !poolIds.has(id));
+          unseen = pool.length > 1 && stageScenario ? pool.filter(s => s.id !== stageScenario.id) : pool;
+          showToast('Deck reshuffled.');
+        }
+
+        stageScenario = unseen[Math.floor(Math.random() * unseen.length)];
+      }
+
+      if (stageScenario && !(appData.seenScenarios || []).includes(stageScenario.id)) {
+        appData.seenScenarios = appData.seenScenarios || [];
+        appData.seenScenarios.push(stageScenario.id);
+        saveData();
       }
 
       const meta = DRILL_META.find(d => d.id === stageDrill);
@@ -1895,7 +2029,10 @@
           </div>
 
           <div class="flex items-center justify-between">
-            <button onclick="muteStageScenario()" class="text-xs text-subtle hover:text-ink">Mute</button>
+            <div class="flex flex-col items-start gap-1">
+              <button onclick="muteStageScenario()" class="text-xs text-subtle hover:text-ink">Mute</button>
+              <button onclick="generateFreshDrillScenarios(stageDrill, selectedBanterContext, true)" class="text-[11px] font-medium text-accent dark:text-accent-dark">+ Fresh AI</button>
+            </div>
 
             <button id="stageMicBtn" onclick="triggerStageVoice()" class="pressable w-16 h-16 rounded-full bg-accent dark:bg-accent-dark text-white shadow-lg flex items-center justify-center">
               <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
@@ -2022,8 +2159,8 @@
               <div class="flex items-center justify-between">
                 <span class="text-[10px] font-medium uppercase tracking-wider text-subtle">Your Line</span>
                 <div class="flex items-center gap-3">
-                  <button onclick="saveQuip('${userLine.replace(/'/g, "\\'")}', '${stageScenario.context}', 'You')" class="text-xs text-muted hover:text-accent">Save to Vault</button>
-                  <button id="stageAuditBtn" onclick="runStageRuthlessAudit()" class="pressable px-3 py-1.5 rounded-full bg-ink dark:bg-dink text-canvas dark:text-dcanvas text-xs font-medium">Ruthless AI Audit</button>
+                  <button onclick="saveQuip(stageLastLine, stageScenario.context, 'You')" class="text-xs text-muted hover:text-accent">Save to Vault</button>
+                  <button id="stageAuditBtn" onclick="runStageRuthlessAudit()" class="pressable px-3 py-1.5 rounded-full bg-ink dark:bg-dink text-canvas dark:text-dcanvas text-xs font-medium">AI Audit</button>
                 </div>
               </div>
               <p class="font-editorial text-xl">"${userLine}"</p>
@@ -2032,14 +2169,18 @@
 
             <div id="stageRedeemBox" class="hidden card-elevated rounded-3xl p-4 space-y-2.5 border border-accent/20">
               <div class="flex items-center justify-between">
-                <span class="text-[10px] font-medium uppercase tracking-wider text-accent dark:text-accent-dark">5s Constraint-Locked Redeem It</span>
+                <span id="stageRedeemHeading" class="text-[10px] font-medium uppercase tracking-wider text-accent dark:text-accent-dark">2nd Attempt — Redeem It</span>
                 <span id="stageRedeemTimer" class="text-xs font-medium tabular text-accent">5.0s</span>
               </div>
               <p id="stageRedeemConstraint" class="text-xs font-medium"></p>
               <div class="flex gap-2">
-                <input id="stageRedeemInput" type="text" placeholder="Sharper 2nd take..." class="flex-1 rounded-xl bg-tint/70 dark:bg-dtint px-3 py-2 text-xs focus:outline-none" />
-                <button onclick="clearInterval(window._redeemInt);showToast('2nd take locked.');document.getElementById('stageRedeemBox').classList.add('hidden')" class="pressable px-3 py-2 rounded-xl bg-accent dark:bg-accent-dark text-white text-xs font-medium">Lock</button>
+                <input id="stageRedeemInput" type="text" placeholder="Sharper 2nd take..." class="flex-1 rounded-xl bg-tint/70 dark:bg-dtint px-3 py-2 text-xs focus:outline-none" onkeydown="if(event.key==='Enter') submitStageRedeem()" />
+                <button id="redeemMicBtn" onclick="toggleDictation('stageRedeemInput','redeemMicBtn')" class="pressable px-2.5 rounded-xl bg-tint dark:bg-dtint text-ink dark:text-dink" aria-label="Speak 2nd take">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.65" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
+                </button>
+                <button id="stageRedeemBtn" onclick="submitStageRedeem()" class="pressable px-3 py-2 rounded-xl bg-accent dark:bg-accent-dark text-white text-xs font-medium shrink-0">Audit 2nd</button>
               </div>
+              <div id="stageRedeemOut" class="hidden pt-3 border-t hairline space-y-2.5 text-xs"></div>
             </div>
           ` : ''}
 
@@ -2070,7 +2211,10 @@
 
       document.getElementById('stageFooter').innerHTML = `
         <div class="flex items-center justify-between gap-3">
-          <button onclick="muteStageScenario()" class="text-xs text-subtle">Mute</button>
+          <div class="flex items-center gap-3">
+            <button onclick="muteStageScenario()" class="text-xs text-subtle">Mute</button>
+            <button onclick="generateFreshDrillScenarios(stageDrill, selectedBanterContext, true)" class="text-xs font-medium text-accent dark:text-accent-dark">+ Fresh AI</button>
+          </div>
           <button onclick="loadNextStageScenario()" class="pressable flex-1 py-3.5 rounded-2xl bg-ink dark:bg-dink text-canvas dark:text-dcanvas text-sm font-medium">Next Prompt &rarr;</button>
         </div>
       `;
@@ -2081,28 +2225,47 @@
       const out = document.getElementById('stageAuditOut');
       btn.disabled = true; btn.textContent = 'Auditing...';
       out.classList.remove('hidden');
-      out.innerHTML = `<p class="text-subtle">Running zero-flattery diagnostic...</p>`;
+      out.innerHTML = `<p class="text-subtle">Running calibrated diagnostic...</p>`;
 
       const schema = {
         type: 'OBJECT',
         properties: {
-          economy: { type: 'INTEGER' }, warmthVsEdge: { type: 'INTEGER' }, surprise: { type: 'INTEGER' }, timing: { type: 'INTEGER' },
+          verdict: { type: 'STRING' },
+          noNotes: { type: 'BOOLEAN' },
+          economy: { type: 'INTEGER' },
+          warmthVsEdge: { type: 'INTEGER' },
+          surprise: { type: 'INTEGER' },
+          timing: { type: 'INTEGER' },
           banterKillers: { type: 'ARRAY', items: { type: 'STRING' } },
-          honestCritique: { type: 'STRING' }, guillotineTrim: { type: 'STRING' }, redeemConstraint: { type: 'STRING' }
+          honestCritique: { type: 'STRING' },
+          guillotineTrim: { type: 'STRING' },
+          redeemConstraint: { type: 'STRING' }
         },
-        required: ['economy', 'warmthVsEdge', 'surprise', 'timing', 'banterKillers', 'honestCritique', 'guillotineTrim', 'redeemConstraint']
+        required: ['verdict', 'noNotes', 'economy', 'warmthVsEdge', 'surprise', 'timing', 'banterKillers', 'honestCritique', 'guillotineTrim', 'redeemConstraint']
       };
 
       try {
         const r = await callGemini(
-          `Scenario (${stageScenario.context}): ${stageScenario.situation}\nOpener: ${stageScenario.line}\nUser's line: "${stageLastLine}"\n\nScore harshly out of 10. Tag banterKillers only from: ["Wordy", "Got defensive", "Explained the joke", "Too polite/safe", "Tried too hard"]. In guillotineTrim, trim the USER'S EXACT IDEA to be punchier. In redeemConstraint, give a surgical 1-line constraint for a 5s redo.`,
-          'Ruthless, zero-flattery UK/Aussie comedy & banter coach. Never cheerlead.',
+          `Scenario (${stageScenario.context}): ${stageScenario.situation}\nOpener: ${stageScenario.line}\nUser's line: "${stageLastLine}"\n\nEvaluate like a real-life UK/Aussie banter coach. Remember: dry deadpan and simple understatement look plain in text but crush in person—do NOT penalise natural minimalism or invent try-hard sitcom puns.\n- If the line genuinely works in real life (roughly 8+/10 average, natural, sharp, no real crutches), set verdict to "Landed", noNotes to true, banterKillers to [], honestCritique to 1 crisp sentence on why it works, guillotineTrim to "" (leave empty—don't force a rewrite), and redeemConstraint to a fun optional twist (e.g. "Optional: try a drier 5-word version").\n- Otherwise, set noNotes to false, verdict to "Solid" (6-7/10) or "Needs Work" (<6/10), tag banterKillers ONLY when genuinely present from: ["Wordy", "Got defensive", "Explained the joke", "Too polite/safe", "Tried too hard"]. In guillotineTrim, tighten the USER'S EXACT IDEA without changing their voice. In redeemConstraint, give one surgical 1-line constraint for a 2nd attempt.`,
+          'Calibrated UK/Aussie comedy & banter coach. Honest and allergic to fake praise, but you genuinely recognise dry, understated wit and say "Landed — no notes" when a line actually hits.',
           schema
         );
+        stageLastAudit = r;
         (r.banterKillers || []).forEach(k => { if (appData.stats.weaknesses[k] !== undefined) appData.stats.weaknesses[k] += 1; });
         saveData();
 
+        const isLanded = r.noNotes || r.verdict === 'Landed';
+        const badgeClass = isLanded
+          ? 'bg-landed/15 text-landed'
+          : r.verdict === 'Solid'
+            ? 'bg-tint dark:bg-dtint text-fuzzy'
+            : 'bg-accent-soft dark:bg-accent-dark/15 text-accent dark:text-accent-dark';
+
         out.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${badgeClass}">${isLanded ? 'Landed — No Notes' : r.verdict}</span>
+            <span class="text-[11px] text-subtle tabular">${((r.economy + r.warmthVsEdge + r.surprise + r.timing) / 4).toFixed(1)}/10 avg</span>
+          </div>
           <div class="grid grid-cols-4 gap-2 text-center tabular">
             <div class="p-2 rounded-xl bg-tint/70 dark:bg-dtint"><div class="font-semibold">${r.economy}/10</div><div class="text-[10px] text-subtle">Economy</div></div>
             <div class="p-2 rounded-xl bg-tint/70 dark:bg-dtint"><div class="font-semibold">${r.warmthVsEdge}/10</div><div class="text-[10px] text-subtle">Warmth</div></div>
@@ -2111,23 +2274,30 @@
           </div>
           ${r.banterKillers?.length ? `<div class="flex flex-wrap gap-1.5">${r.banterKillers.map(k => `<span class="px-2 py-0.5 rounded-full bg-accent-soft dark:bg-accent-dark/15 text-accent dark:text-accent-dark font-medium">${k}</span>`).join('')}</div>` : ''}
           <p class="text-ink dark:text-dink leading-relaxed">${r.honestCritique}</p>
-          <div class="p-3 rounded-2xl bg-tint/70 dark:bg-dtint">
-            <span class="text-[10px] uppercase tracking-wider text-accent dark:text-accent-dark">Guillotine Trim</span>
-            <p class="font-editorial text-base mt-0.5">"${r.guillotineTrim}"</p>
-          </div>
+          ${r.guillotineTrim && r.guillotineTrim.trim() ? `
+            <div class="p-3 rounded-2xl bg-tint/70 dark:bg-dtint">
+              <span class="text-[10px] uppercase tracking-wider text-accent dark:text-accent-dark">Guillotine Trim</span>
+              <p class="font-editorial text-base mt-0.5">"${r.guillotineTrim}"</p>
+            </div>
+          ` : ''}
         `;
-        startStageRedeem(r.redeemConstraint);
+        startStageRedeem(r.redeemConstraint, isLanded);
       } catch (e) {
-        out.innerHTML = `<p class="text-muted">AI Coach offline. Try the 5s constraint redo below.</p>`;
-        startStageRedeem('Redo your line in under 7 words with zero justification.');
+        out.innerHTML = `<p class="text-muted">AI Coach offline. Try the 2nd take below.</p>`;
+        startStageRedeem('Redo your line in under 7 words with zero justification.', false);
       } finally {
-        btn.disabled = false; btn.textContent = 'Ruthless AI Audit';
+        btn.disabled = false; btn.textContent = 'AI Audit';
       }
     }
 
-    function startStageRedeem(constraint) {
+    function startStageRedeem(constraint, isOptional = false) {
       clearInterval(window._redeemInt);
+      stageLastConstraint = constraint;
+      document.getElementById('stageRedeemHeading').textContent = isOptional ? 'Optional 2nd Take (Push It)' : '2nd Attempt — Redeem It';
       document.getElementById('stageRedeemConstraint').textContent = constraint;
+      document.getElementById('stageRedeemOut').classList.add('hidden');
+      document.getElementById('stageRedeemOut').innerHTML = '';
+      document.getElementById('stageRedeemInput').value = '';
       document.getElementById('stageRedeemBox').classList.remove('hidden');
       let left = 5.0;
       const el = document.getElementById('stageRedeemTimer');
@@ -2136,6 +2306,57 @@
         if (el) el.textContent = left.toFixed(1) + 's';
         if (left <= 0) clearInterval(window._redeemInt);
       }, 100);
+    }
+
+    async function submitStageRedeem() {
+      const inp = document.getElementById('stageRedeemInput');
+      const secondLine = (inp?.value || '').trim();
+      if (!secondLine) return showToast('Type or speak a 2nd take first.');
+      clearInterval(window._redeemInt);
+      stageSecondLine = secondLine;
+
+      const btn = document.getElementById('stageRedeemBtn');
+      const out = document.getElementById('stageRedeemOut');
+      btn.disabled = true; btn.textContent = '...';
+      out.classList.remove('hidden');
+      out.innerHTML = `<p class="text-subtle">Comparing 2nd take against 1st...</p>`;
+
+      const schema = {
+        type: 'OBJECT',
+        properties: {
+          verdict: { type: 'STRING' },
+          score: { type: 'INTEGER' },
+          followedConstraint: { type: 'BOOLEAN' },
+          critique: { type: 'STRING' }
+        },
+        required: ['verdict', 'score', 'followedConstraint', 'critique']
+      };
+
+      try {
+        const r = await callGemini(
+          `Scenario (${stageScenario.context}): ${stageScenario.situation}\nOpener: ${stageScenario.line}\n1st Attempt: "${stageLastLine}"\nConstraint given: "${stageLastConstraint}"\n2nd Attempt: "${secondLine}"\n\nCompare the 2nd attempt directly against the 1st. Set verdict to one of: "Landed" (nailed it, no notes), "Upgraded" (clearly sharper than #1), "Sideways" (about the same), or "Overcooked" (tried too hard / worse than #1). Score out of 10, note if they followed the constraint, and give 1-2 crisp sentences of honest comparison.`,
+          'Calibrated UK/Aussie comedy & banter coach. Reward real improvement and dry delivery; never nitpick a clean hit.',
+          schema
+        );
+        playTone('chime');
+        const good = r.verdict === 'Landed' || r.verdict === 'Upgraded';
+        const badgeClass = good ? 'bg-landed/15 text-landed' : 'bg-accent-soft dark:bg-accent-dark/15 text-accent dark:text-accent-dark';
+
+        out.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${badgeClass}">${r.verdict} · ${r.score}/10</span>
+              <span class="text-[11px] text-subtle">${r.followedConstraint ? 'Constraint hit' : 'Constraint missed'}</span>
+            </div>
+            <button onclick="saveQuip(stageSecondLine, stageScenario.context, 'You')" class="text-xs font-medium text-accent dark:text-accent-dark">Save to Vault</button>
+          </div>
+          <p class="text-ink dark:text-dink leading-relaxed">${r.critique}</p>
+        `;
+      } catch (e) {
+        out.innerHTML = `<p class="text-muted">AI offline — 2nd take logged.</p>`;
+      } finally {
+        btn.disabled = false; btn.textContent = 'Audit 2nd';
+      }
     }
 
     // =========================================================================
