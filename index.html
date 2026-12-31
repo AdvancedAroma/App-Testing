@@ -408,8 +408,8 @@
     // =========================================================================
     // 1. STATE, SCHEMA V3 & MIGRATION
     // =========================================================================
-    const APP_VERSION = 'v3.1';
-    const GEMINI_MODEL = 'gemini-3.8-flash';
+    const APP_VERSION = 'v3.2';
+    const GEMINI_MODEL = 'gemini-3.5-flash-lite';
     const STORAGE_KEY = 'wit_and_bank_v2';
     const COMPAT_KEYS = ['wit_and_bank_v2', 'witAndBank_v2', 'wit_and_bank_v1', 'witAndBank_v1'];
     const VIBES = ['Funny', 'Awkward', 'Warm', 'Mildly Unhinged', 'Thoughtful'];
@@ -618,25 +618,32 @@
     // 3. GEMINI API & SPEECH
     // =========================================================================
     async function callGemini(prompt, systemInstruction, jsonSchema = null) {
-      const apiKey = appData?.settings?.apiKey || "";
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
-      const payload = { contents: [{ parts: [{ text: prompt }] }], systemInstruction: { parts: [{ text: systemInstruction }] } };
-      if (jsonSchema) payload.generationConfig = { responseMimeType: "application/json", responseSchema: jsonSchema };
-      const delays = [1000, 2000, 4000];
-      for (let i = 0; i <= delays.length; i++) {
-        try {
-          const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const data = await res.json();
-          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!text) throw new Error('Empty');
-          return jsonSchema ? JSON.parse(text) : text;
-        } catch (err) {
-          if (i < delays.length) await new Promise(r => setTimeout(r, delays[i]));
-          else throw err;
-        }
-      }
+  const apiKey = (appData?.settings?.apiKey || "").trim();
+  if (!apiKey) { showToast('No API key saved in Settings.'); throw new Error('No key'); }
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+  const payload = { contents: [{ parts: [{ text: prompt }] }], systemInstruction: { parts: [{ text: systemInstruction }] } };
+  if (jsonSchema) payload.generationConfig = { responseMimeType: "application/json", responseSchema: jsonSchema };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: ctrl.signal });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data?.error?.message || ('HTTP ' + res.status);
+      showToast('AI error: ' + msg.slice(0, 60));
+      throw new Error(msg);
     }
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('Empty response');
+    return jsonSchema ? JSON.parse(text) : text;
+  } catch (err) {
+    if (err.name === 'AbortError') showToast('AI timed out (12s).');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+    
 
     let activeRecognition = null, activeMicBtnId = null;
     function toggleDictation(targetInputId, btnId, onResultCb = null, onEndCb = null, continuous = false) {
