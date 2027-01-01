@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v4.7';
+export const APP_VERSION = 'v4.8';
 
 const DB_NAME = 'WitAndBankDB';
 const DB_VERSION = 3;
