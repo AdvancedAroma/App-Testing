@@ -108,6 +108,15 @@
     </div>
   </nav>
 
-  <script type="module" src="./js/app.js"></script>
+    <script>
+    const showErr = (label, msg) => {
+      document.getElementById('appView').innerHTML =
+        `<pre class="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl p-4 whitespace-pre-wrap">${label}:\n${msg}</pre>`;
+    };
+    window.onerror = (m, u, l) => showErr('Runtime Error', `${m}\n${u}:${l}`);
+    window.onunhandledrejection = (e) => showErr('Promise Error', e.reason?.stack || e.reason);
+    import('./js/app.js').catch((err) => showErr('Module Load Error', `${err.message}\n${err.stack || ''}`));
+  </script>
+
 </body>
 </html>
