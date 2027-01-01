@@ -1,113 +1,105 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="system">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#FAF8F5" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta id="themeMeta" name="theme-color" content="#F5F4F0" />
   <title>Flint</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./android-chrome-192x192.png" />
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./styles.css" />
   <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            canvas: '#FAF8F5',
-            surface: '#FFFFFF',
-            ink: '#1C1917',
-            muted: '#78716C',
-            accent: '#D97706',
-            borderWarm: '#E7E5E4'
-          }
-        }
-      }
-    };
+    (function () {
+      const pref = localStorage.getItem('flint_theme') || 'system';
+      document.documentElement.dataset.theme = pref;
+      const dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.getElementById('themeMeta').content = dark ? '#111110' : '#F5F4F0';
+    })();
   </script>
-  <style>
-    body { background: #FAF8F5; color: #1C1917; -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    .safe-pb { padding-bottom: calc(5.2rem + env(safe-area-inset-bottom)); }
-    .press:active { transform: scale(0.97); }
-    .blur-privacy { filter: blur(6px); user-select: none; }
-    .blur-privacy:hover { filter: none; }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    .tap-min { min-height: 44px; min-width: 44px; }
-    @keyframes micPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.45); } 50% { box-shadow: 0 0 0 8px rgba(220,38,38,0); } }
-    .mic-live { animation: micPulse 1.3s infinite; }
-  </style>
 </head>
-<body class="min-h-[100dvh] flex flex-col">
+<body>
 
   <!-- UPDATE READY BANNER -->
-  <div id="updateBanner" class="hidden fixed top-2 inset-x-3 z-50 max-w-[600px] mx-auto bg-ink text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg flex items-center justify-between">
-    <span>New version ready</span>
-    <button onclick="app.applyUpdate()" class="bg-accent text-white px-3 py-1.5 rounded-lg font-semibold press">Tap to Reload</button>
+  <div id="updateBanner" class="update-banner hidden">
+    <span>New version of Flint ready</span>
+    <button onclick="app.applyUpdate()" class="btn btn-accent btn-sm press">Reload</button>
   </div>
 
   <!-- PRIVACY PIN LOCK -->
-  <div id="pinOverlay" class="hidden fixed inset-0 z-50 bg-canvas flex flex-col items-center justify-center p-6">
-    <div class="w-full max-w-xs bg-surface border border-borderWarm rounded-2xl p-6 text-center shadow-sm">
-      <h2 class="text-lg font-semibold mb-1">Flint Locked</h2>
-      <p class="text-xs text-muted mb-4">Enter your 4-digit PIN</p>
+  <div id="pinOverlay" class="pin-overlay hidden">
+    <div class="card pin-box col gap-3">
+      <div>
+        <div class="fw-bold text-base">Flint Locked</div>
+        <div class="text-xs text-muted mt-1">Enter your 4-digit PIN</div>
+      </div>
       <input id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="••••"
-        onkeydown="if(event.key==='Enter')app.unlockPin()"
-        class="w-full text-center text-2xl tracking-[0.5em] border border-borderWarm rounded-xl py-2.5 mb-3 focus:outline-none focus:border-accent" />
-      <button onclick="app.unlockPin()" class="w-full bg-ink text-white py-3 rounded-xl text-sm font-medium press">Unlock</button>
-      <p id="pinError" class="text-xs text-red-600 mt-2 hidden">Incorrect PIN</p>
+        onkeydown="if(event.key==='Enter')app.unlockPin()" class="pin-input" />
+      <button onclick="app.unlockPin()" class="btn btn-primary w-full press">Unlock</button>
+      <div id="pinError" class="text-xs text-danger hidden">Incorrect PIN</div>
     </div>
   </div>
 
   <!-- TOP HEADER -->
-  <header class="sticky top-0 z-30 bg-canvas/95 backdrop-blur border-b border-borderWarm">
-    <div class="max-w-[640px] mx-auto px-4 h-14 flex items-center justify-between">
-      <div class="flex items-center gap-2">
-        <span class="font-bold tracking-tight text-base">Flint</span>
-        <span id="syncDot" class="w-2 h-2 rounded-full bg-stone-300" title="Storage status"></span>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <svg class="brand-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"/></svg>
+        <span>Flint</span>
+        <span id="syncDot" class="sync-dot" title="Storage status"></span>
       </div>
-      <div class="flex items-center gap-1">
-        <button onclick="app.openSOS()" class="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold press">SOS</button>
-        <button id="lockHeaderBtn" onclick="app.lockNow()" class="hidden p-2 rounded-xl text-muted hover:text-ink tap-min flex items-center justify-center press" aria-label="Lock">🔒</button>
-        <button onclick="app.openSearch()" class="p-2 rounded-xl text-muted hover:text-ink tap-min flex items-center justify-center press" aria-label="Search">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+      <div class="header-actions">
+        <button onclick="app.openSOS()" class="sos-btn press">SOS</button>
+        <button id="lockHeaderBtn" onclick="app.lockNow()" class="icon-btn hidden press" aria-label="Lock Flint">
+          <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
         </button>
-        <button onclick="app.openSettings()" class="p-2 rounded-xl text-muted hover:text-ink tap-min flex items-center justify-center press" aria-label="Settings">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+        <button onclick="app.openSearch()" class="icon-btn press" aria-label="Search">
+          <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+        </button>
+        <button onclick="app.openSettings()" class="icon-btn press" aria-label="Settings">
+          <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
         </button>
       </div>
     </div>
   </header>
 
   <!-- MAIN CONTENT -->
-  <main id="appView" class="flex-1 w-full max-w-[640px] mx-auto px-4 pt-4 safe-pb"></main>
+  <main id="appView" class="app-main"></main>
 
-  <!-- MODAL CONTAINER (100dvh keyboard-safe) -->
-  <div id="modalRoot" class="hidden fixed inset-0 z-40 h-[100dvh] bg-black/40 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"></div>
+  <!-- MODAL CONTAINER -->
+  <div id="modalRoot" class="modal-backdrop hidden"></div>
 
-  <!-- TOAST WITH UNDO / ACTION -->
-  <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-ink text-white text-xs px-4 py-2.5 rounded-full shadow-lg flex items-center gap-3 max-w-[92vw]">
+  <!-- TOAST -->
+  <div id="toast" class="toast hidden">
     <span id="toastMsg" class="truncate"></span>
-    <button id="toastActionBtn" class="hidden text-amber-300 font-semibold underline shrink-0"></button>
+    <button id="toastActionBtn" class="toast-action hidden"></button>
   </div>
 
   <!-- 3-TAB BOTTOM NAV -->
-  <nav id="bottomNav" class="fixed bottom-0 inset-x-0 z-30 bg-canvas/95 backdrop-blur border-t border-borderWarm pb-[env(safe-area-inset-bottom)]">
-    <div class="max-w-[640px] mx-auto grid grid-cols-3 h-16">
-      <button onclick="app.switchTab('today')" data-tab="today" class="tab-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-muted">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+  <nav id="bottomNav" class="bottom-nav">
+    <div class="nav-grid">
+      <button onclick="app.switchTab('today')" data-tab="today" class="tab-btn">
+        <svg class="svg-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
         <span>Today</span>
       </button>
-      <button onclick="app.switchTab('bank')" data-tab="bank" class="tab-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-muted">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
+      <button onclick="app.switchTab('bank')" data-tab="bank" class="tab-btn">
+        <svg class="svg-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
         <span>Bank</span>
       </button>
-      <button onclick="app.switchTab('spar')" data-tab="spar" class="tab-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-muted">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+      <button onclick="app.switchTab('spar')" data-tab="spar" class="tab-btn">
+        <svg class="svg-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
         <span>Spar</span>
       </button>
     </div>
   </nav>
 
-  <script type="module" src="./js/app.js"></script>
+  <script>
+    const showErr = (label, msg) => {
+      document.getElementById('appView').innerHTML =
+        `<pre class="card-danger text-xs pre-wrap">${label}:\n${msg}</pre>`;
+    };
+    window.onerror = (m, u, l) => showErr('Runtime Error', `${m}\n${u}:${l}`);
+    window.onunhandledrejection = (e) => showErr('Promise Error', e.reason?.stack || e.reason);
+    import('./js/app.js').catch((err) => showErr('Module Load Error', `${err.message}\n${err.stack || ''}`));
+  </script>
 </body>
 </html>
