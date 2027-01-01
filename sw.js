@@ -1,31 +1,45 @@
-const CACHE_NAME = 'wit-and-bank-v3.0';
+const CACHE_NAME = 'flint-v4.3';
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './js/store.js',
+  './js/ai.js',
+  './js/data.js',
+  './js/app.js'
+];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)));
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  if (event.request.url.includes('generativelanguage.googleapis.com')) return;
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.hostname.includes('generativelanguage.googleapis.com') || url.hostname.includes('api.github.com')) return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(req)
       .then((res) => {
-        if (res && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        if (res && res.status === 200 && url.origin === self.location.origin) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
         }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(req).then((c) => c || caches.match('./index.html')))
   );
 });
