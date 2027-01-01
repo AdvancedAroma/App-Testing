@@ -1137,3 +1137,103 @@ Return JSON:
     }
   } catch (_) {}
 }
+
+// --- Story Workshop Engines (v4.8) ---
+
+export async function workshopFindAngles({ rawMoment = '', audioBlob = null }) {
+  const voiceRule = getVoiceStylePrompt();
+  const inputNote = audioBlob
+    ? `Listen to the user's voice note describing a raw real-life moment${rawMoment ? ` (extra note: "${rawMoment}")` : ''}. First transcribe it verbatim into rawTranscript.`
+    : `User's raw moment:\n"""${rawMoment}"""`;
+
+  const prompt = `${voiceRule}
+${inputNote}
+
+Suggest 3 distinct, natural conversational storytelling angles for this exact same moment (e.g., Deadpan Absurdity, Relatable Self-Own, Quiet Twist, Escalating Friction). Never invent facts that didn't happen—just change the framing and where the story starts ("Start Late").
+
+Return JSON:
+{
+  "rawTranscript": "Exact verbatim transcript if audio was provided, else empty string",
+  "angles": [
+    {
+      "label": "Short 2-3 word angle name",
+      "premise": "1 crisp sentence explaining what the 5-second shift is in this framing",
+      "openingHook": "A punchy first-5-second opening line that drops straight into the action"
+    }
+  ]
+}`;
+  return callGemini({ tier: 'fast', thinkingLevel: 'low', prompt, audioBlob, expectJson: true });
+}
+
+export async function workshopDraftBeats({ rawMoment, angleLabel = '', openingHook = '' }) {
+  const topTags = store.getTopTags(20);
+  const tagGuide = topTags.length
+    ? `Prefer matching tags from: ${topTags.join(', ')} (max 4 lowercase tags, no #).`
+    : 'Return 2-4 concise lowercase tags (no #).';
+
+  const prompt = `${getVoiceStylePrompt()}
+${tagGuide}
+Turn this raw moment into a tight, tellable 4-beat conversational story using these rules: Start Late, Find the 5-Second Shift, Trade Adjectives for One Specific Detail, Land on the Button. Keep the user's authentic voice and facts—no corny sitcom exaggeration.
+
+Raw moment:
+"""${rawMoment}"""
+${angleLabel ? `Chosen angle: ${angleLabel}` : ''}
+${openingHook ? `Preferred opening hook: "${openingHook}"` : ''}
+
+Return JSON:
+{
+  "title": "Short 3-6 word memorable title",
+  "hook": "First 5-second opening line that creates immediate curiosity",
+  "tension": "2-3 crisp sentences of setup/escalation without boring logistics",
+  "detail": "The single sharpest specific visual detail or quoted line in the story",
+  "button": "The exact closing line to stop on—no trailing summary",
+  "trigger": "Everyday conversation topic that naturally cues this story",
+  "crowd": "Close Mates" | "Safe for Work" | "Parents",
+  "compression": {
+    "full": "Full 45-60s tellable version combining the 4 beats smoothly",
+    "tight": "Crisp 20s pub version (2-3 sentences)",
+    "oneLiner": "Single killer 1-liner version"
+  },
+  "tags": ["tag1", "tag2"]
+}`;
+  return callGemini({ tier: 'deep', thinkingLevel: 'low', prompt, expectJson: true });
+}
+
+export async function workshopCoachStory({ title = '', draftText = '', spokenText = '', audioBlob = null }) {
+  const voiceRule = getVoiceStylePrompt();
+  const inputNote = audioBlob
+    ? `User rehearsed their story out loud in the attached audio${spokenText ? ` (extra text: "${spokenText}")` : ''}. Transcribe it verbatim and note vocal pacing, rushing, or filler words in deliveryNote.`
+    : `User's story draft / telling:\n"""${spokenText || draftText}"""`;
+
+  const prompt = `${voiceRule}
+Story title: ${title || 'Untitled Story'}
+${draftText && (audioBlob || spokenText) ? `Reference outline:\n"""${draftText}"""` : ''}
+${inputNote}
+
+Coach this like a sharp, grounded conversational storytelling editor (targeting a tight 30-60 second real-life telling). Be specific—quote their own words when pointing out what to cut or sharpen.
+
+Return JSON:
+{
+  "transcript": "Verbatim transcript if audio was provided, else empty string",
+  "pacingVerdict": "Snappy (30-60s)" | "Trim 30%" | "Rushed",
+  "hookCheck": "1-2 sentences: did the first line pull the table in or burn time on logistics?",
+  "cutList": ["Specific filler beat or tangent to drop", "Another phrase or setup detail to trim"],
+  "vividnessUpgrade": "1 specific spot where a summary or adjective can become a sharper quote or concrete image",
+  "buttonCheck": "1-2 sentences: did they stop on the punchiest line or talk past the ending? Suggest a cleaner closing line.",
+  "deliveryNote": "Brief vocal pacing/filler/pause note if audio was provided, else empty string",
+  "polished": {
+    "hook": "Sharpened opening line",
+    "beats": "Tightened, vivid 3-5 sentence story body keeping their natural voice",
+    "punchline": "Cleanest closing button",
+    "tight": "Crisp 20s pub version",
+    "oneLiner": "1-liner version"
+  }
+}`;
+  return callGemini({
+    tier: 'deep',
+    thinkingLevel: audioBlob ? 'minimal' : 'low',
+    prompt,
+    audioBlob,
+    expectJson: true
+  });
+}
