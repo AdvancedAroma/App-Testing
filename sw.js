@@ -1,11 +1,12 @@
-const CACHE_NAME = 'flint-v4.3';
+const CACHE_NAME = 'flint-v4.7';
 const CORE_ASSETS = [
   './',
   './index.html',
+  './styles.css',
   './manifest.json',
   './js/store.js',
-  './js/ai.js',
   './js/data.js',
+  './js/ai.js',
   './js/app.js'
 ];
 
