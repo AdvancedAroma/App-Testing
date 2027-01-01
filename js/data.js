@@ -194,3 +194,40 @@ export const RESCUE_DRAWER = [
     ]
   }
 ];
+
+
+export const STORY_WORKSHOP_GUIDE = [
+  {
+    id: 'start_late',
+    title: 'Start Late, Leave Early',
+    rule: 'Skip the calendar, parking lot, and backstory. Drop the table straight into the friction.',
+    flat: '"So last Tuesday I had to run to the hardware store because my sink was leaking, and traffic on Main was awful, and I finally found a spot..."',
+    sharp: '"I\'m standing in the plumbing aisle holding two identical pipes, and a 70-year-old guy in overalls looks at me and says, \'You\'re about to flood your kitchen.\'"',
+    check: 'Cut your first two sentences. Does the story still make sense? Usually it\'s twice as good.'
+  },
+  {
+    id: 'five_sec_shift',
+    title: 'Find the 5-Second Shift',
+    rule: 'Everyday stories don\'t need Hollywood plots—just one clear moment where an expectation flipped.',
+    flat: '"We went to a new Italian place, the food was really good, our waiter was super funny, and we stayed for two hours."',
+    sharp: '"I ordered in terrible Italian to impress the waiter, and he paused, smiled, and said in a thick Boston accent, \'Buddy, I\'m from Quincy.\'"',
+    check: 'Finish this sentence in your head: "I expected ___, and instead ___."'
+  },
+  {
+    id: 'specific_detail',
+    title: 'Trade Adjectives for One Specific Detail',
+    rule: 'Words like "crazy", "awkward", or "hilarious" tell people how to feel. One sharp visual or quote makes them feel it.',
+    flat: '"My neighbor was being super passive-aggressive and weird about my trash cans."',
+    sharp: '"He printed a laminated diagram of the curb—with a compass rose—and taped it to my bin."',
+    check: 'Spot any generic adjective ("weird", "huge", "annoying") and swap it for one concrete object or exact quote.'
+  },
+  {
+    id: 'land_button',
+    title: 'Land on the Button',
+    rule: 'Stop talking the instant the sharpest line or image lands. Never deflate a good ending with "so yeah, it was pretty wild."',
+    flat: '"...so he walked out with the wrong dog. Yeah, it was super funny, we ended up getting it sorted out like ten minutes later anyway."',
+    sharp: '"...and he got all the way to the parking lot before realizing his golden retriever was now a pug."',
+    check: 'Say your last sentence out loud, then literally close your mouth and let the silence do the work.'
+  }
+];
+
