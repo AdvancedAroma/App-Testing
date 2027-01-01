@@ -1,23 +1,25 @@
 {
-  "name": "Wit & Bank",
-  "short_name": "Wit & Bank",
-  "start_url": "./",
+  "name": "Flint",
+  "short_name": "Flint",
+  "description": "Ambient memory bank, daily recap, active recall, and banter co-pilot.",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#FAF8F5",
   "theme_color": "#FAF8F5",
   "icons": [
-    {
-      "src": "android-chrome-192x192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "android-chrome-512x512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    }
-  ]
+    { "src": "android-chrome-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Quick Voice Dump", "short_name": "Capture", "url": "./index.html?action=capture", "icons": [{ "src": "android-chrome-192x192.png", "sizes": "192x192" }] },
+    { "name": "Heading Out Deck", "short_name": "Heading Out", "url": "./index.html?action=heading-out", "icons": [{ "src": "android-chrome-192x192.png", "sizes": "192x192" }] },
+    { "name": "3-Min Warm-Up", "short_name": "Warm-Up", "url": "./index.html?action=warmup", "icons": [{ "src": "android-chrome-192x192.png", "sizes": "192x192" }] }
+  ],
+  "share_target": {
+    "action": "./index.html",
+    "method": "GET",
+    "params": { "title": "share_title", "text": "share_text", "url": "share_url" }
+  }
 }
