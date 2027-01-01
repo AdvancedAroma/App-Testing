@@ -3,13 +3,15 @@ import {
 } from './store.js';
 import {
   VENUES, VOICE_STYLES, PARTNER_PERSONAS, CRUTCH_CONSTRAINTS, WIT_MUSCLES,
-  RECAP_PROMPTS, SNAP_CATEGORIES, BANTER_SCENARIOS, RESCUE_DRAWER
+  RECAP_PROMPTS, SNAP_CATEGORIES, BANTER_SCENARIOS, RESCUE_DRAWER,
+  STORY_WORKSHOP_GUIDE
 } from './data.js';
 import {
   testConnection, startRecording, startHandsFreeTurn, stopSpeaking, speakText,
   enqueueAIJob, processAIQueue, askMyBank, generateWeeklyDigest, generateMonthlySnapshot,
   generateCatchMeUp, auditSnap, stepRally, transcribeQuickAudio, gradeBlitz5,
-  auditWarmUp, refillScenarioCache
+  auditWarmUp, refillScenarioCache, workshopFindAngles, workshopDraftBeats,
+  workshopCoachStory
 } from './ai.js';
 
 // --- Inline Stroke Icons (1.8px) ---
@@ -37,21 +39,21 @@ const IC = {
 // --- UI State ---
 const ui = {
   tab: 'today',
-  captureMode: 'journal', // journal (Smart Dump), stories, pitches, people
+  captureMode: 'journal',
   capturePromptIdx: Math.floor(Math.random() * RECAP_PROMPTS.length),
   captureDraft: sessionStorage.getItem('flint_draft') || '',
   recCtrl: null,
-  recTarget: null, // 'capture' | 'spar' | 'warmup' | 'blitz'
+  recTarget: null, // 'capture' | 'spar' | 'warmup' | 'blitz' | 'ws_build' | 'ws_rehearse'
   recSeconds: 0,
   recWarn: false,
 
   bankTab: 'stories',
   bankSort: 'newest',
-  storyFilter: 'active', // 'active' | 'retired'
-  storyComp: {}, // { [id]: 'full' | 'tight' | 'oneLiner' }
+  storyFilter: 'active',
+  storyComp: {},
   journalMonth: 'all',
 
-  sparMode: 'snap', // 'snap' | 'rally' | 'blitz'
+  sparMode: 'snap',
   personaId: 'mate',
   snapCategory: 'All',
   currentScenario: null,
@@ -70,22 +72,21 @@ const ui = {
   rallyLoading: false,
 
   walkMode: false,
-  walkState: 'idle', // 'idle' | 'speaking' | 'listening' | 'coaching'
+  walkState: 'idle',
   walkCtrl: null,
 
-  blitzInput: 'voice', // 'voice' | 'type'
-  blitzPhase: 'idle', // 'idle' | 'running' | 'grading' | 'done'
+  blitzInput: 'voice',
+  blitzPhase: 'idle',
   blitzPrompts: [],
   blitzIndex: 0,
   blitzLeft: 6,
   blitzTimer: null,
-  blitzRecords: [], // { prompt, answer, blob }
+  blitzRecords: [],
   blitzResult: null,
 
   modalOpen: false,
   modalDirty: false,
   modalDiscardPrompt: false,
-  detailRawOpen: false,
 
   outingVenue: 'pub',
   outingPeople: [],
@@ -100,6 +101,16 @@ const ui = {
   warmFlipped: false,
   warmLoading: false,
   warmAudit: null,
+
+  // Story Workshop (v4.8)
+  wsTab: 'guide', // 'guide' | 'build' | 'rehearse'
+  wsStoryId: '',
+  wsRaw: '',
+  wsAngles: [],
+  wsSelectedAngleIdx: 0,
+  wsDraft: null,
+  wsFeedback: null,
+  wsLoading: '',
 
   searchQuery: '',
   searchAI: null,
@@ -122,6 +133,10 @@ function esc(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function sparkLoader(msg, size = '') {
+  return `<div class="spark-loader"><img src="./flint-spark.gif" alt="" class="spark-gif ${size}" onerror="this.style.display='none'" /><span>${esc(msg)}</span></div>`;
 }
 
 function haptic(ms = 10) {
@@ -493,7 +508,7 @@ function renderRecapCard(j) {
 
       ${exts.length ? `
         <div class="row-wrap gap-1 pt-2 sep">
-          ${exts.map((e, idx) => {
+          ${exts.map((e) => {
             const origIdx = j.extractions.indexOf(e);
             const lbl = e.type === 'story' ? '+ Story' : e.type === 'pitch' ? '+ Note' : '+ Quip';
             return `<button onclick="app.promoteExtraction('${j.id}',${origIdx})" class="btn btn-ok-soft btn-xs press">${lbl}: ${esc((e.title || e.text || '').slice(0, 26))}</button>`;
@@ -526,22 +541,25 @@ function renderBank() {
     const all = store.getActive('stories');
     const filtered = sortList(all.filter((s) => (ui.storyFilter === 'retired' ? s.retired : !s.retired)));
     controlsHtml = `
-      <div class="row-between gap-2">
-        <div class="row gap-1">
-          <button onclick="app.setStoryFilter('active')" class="pill ${ui.storyFilter === 'active' ? 'active' : ''} press">Active (${all.filter((s) => !s.retired).length})</button>
-          <button onclick="app.setStoryFilter('retired')" class="pill ${ui.storyFilter === 'retired' ? 'active' : ''} press">Hall of Fame (${all.filter((s) => s.retired).length})</button>
-        </div>
-        <div class="row gap-1">
+      <div class="col gap-2">
+        <div class="row-between gap-2">
+          <div class="row gap-1">
+            <button onclick="app.setStoryFilter('active')" class="pill ${ui.storyFilter === 'active' ? 'active' : ''} press">Active (${all.filter((s) => !s.retired).length})</button>
+            <button onclick="app.setStoryFilter('retired')" class="pill ${ui.storyFilter === 'retired' ? 'active' : ''} press">Hall of Fame (${all.filter((s) => s.retired).length})</button>
+          </div>
           <select onchange="app.setBankSort(this.value)" class="field-select" style="width:auto">
             <option value="newest" ${ui.bankSort === 'newest' ? 'selected' : ''}>Newest</option>
             <option value="oldest" ${ui.bankSort === 'oldest' ? 'selected' : ''}>Oldest</option>
             <option value="due" ${ui.bankSort === 'due' ? 'selected' : ''}>Due</option>
           </select>
-          <button onclick="app.openAddModal('stories')" class="btn btn-primary btn-sm press">${IC.plus}<span>Add</span></button>
+        </div>
+        <div class="grid-2 gap-2">
+          <button onclick="app.openWorkshop('guide')" class="btn btn-soft btn-sm press">${IC.spark}<span>Story Workshop</span></button>
+          <button onclick="app.openAddModal('stories')" class="btn btn-primary btn-sm press">${IC.plus}<span>Add Story</span></button>
         </div>
       </div>`;
     listHtml = !filtered.length
-      ? `<div class="empty-state">${ui.storyFilter === 'retired' ? 'No retired Hall of Fame stories yet.' : 'No stories saved yet. Tap Add or capture from Today.'}</div>`
+      ? `<div class="empty-state">${ui.storyFilter === 'retired' ? 'No retired Hall of Fame stories yet.' : 'No stories saved yet. Open Story Workshop to build one from a real moment.'}</div>`
       : filtered.map((s) => {
           const mode = ui.storyComp[s.id] || 'tight';
           const text = mode === 'oneLiner'
@@ -569,6 +587,7 @@ function renderBank() {
                 </div>
                 <div class="row gap-1">
                   ${isDue && !s.retired ? `<span class="badge">Due</span>` : ''}
+                  <button onclick="app.openWorkshop('rehearse','${s.id}')" class="btn btn-soft btn-xs press" title="Rehearse in Workshop">${IC.spark}</button>
                   <button onclick="app.copyStoryLine('${s.id}')" class="btn btn-soft btn-xs press">${IC.copy}</button>
                 </div>
               </div>
@@ -744,7 +763,9 @@ function renderSpar() {
           </div>`}
       </div>
 
-      ${fb ? `
+      ${ui.snapLoading ? `<div class="card">${sparkLoader('Reading the room...')}</div>` : ''}
+
+      ${fb && !ui.snapLoading ? `
         <div class="vibe-card ${vibeCls} col gap-2">
           <div class="row-between gap-2">
             <span class="badge">${esc(fb.structureTag || 'Wit Rep')}</span>
@@ -817,7 +838,6 @@ function renderSpar() {
           <button onclick="app.newRally()" class="btn btn-primary btn-sm w-full press">Start Next Rally →</button>
         </div>` : ''}`;
   } else {
-    // Blitz 5 (Voice-First 6s / Type 10s + Single-Call Highlight Reel)
     const maxT = ui.blitzInput === 'voice' ? 6 : 10;
     bodyHtml = `
       <div class="card col gap-3">
@@ -856,7 +876,7 @@ function renderSpar() {
               </div>`}
           </div>` : ''}
 
-        ${ui.blitzPhase === 'grading' ? `<div class="empty-state animate-pulse">Transcribing &amp; building your Blitz Highlight Reel...</div>` : ''}
+        ${ui.blitzPhase === 'grading' ? sparkLoader('Transcribing & building your Blitz Highlight Reel...') : ''}
 
         ${ui.blitzPhase === 'done' && ui.blitzResult ? `
           <div class="vibe-card vibe-good col gap-2">
@@ -915,7 +935,184 @@ function renderSpar() {
     </div>`;
 }
 
-// --- MODAL BUILDERS ---
+// --- STORY WORKSHOP MODAL (v4.8) ---
+function renderWorkshopModal() {
+  const recaps = store.getActive('journal').slice(0, 12);
+  const stories = store.getActive('stories');
+  const activeStory = stories.find((s) => s.id === ui.wsStoryId) || null;
+  const isRecBuild = ui.recTarget === 'ws_build';
+  const isRecRehearse = ui.recTarget === 'ws_rehearse';
+
+  let body = '';
+
+  if (ui.wsLoading) {
+    body = sparkLoader(ui.wsLoading);
+  } else if (ui.wsTab === 'guide') {
+    body = `
+      <div class="col gap-3">
+        <div class="text-xs text-muted">4 rules that fix 90% of flat conversational stories:</div>
+        ${STORY_WORKSHOP_GUIDE.map((g, i) => `
+          <div class="card-soft col gap-2">
+            <div class="fw-bold text-sm">${i + 1}. ${esc(g.title)}</div>
+            <div class="text-xs text-muted">${esc(g.rule)}</div>
+            <div class="compare-box compare-flat"><b>Flat:</b> ${esc(g.flat)}</div>
+            <div class="compare-box compare-sharp"><b>Magnetic:</b> ${esc(g.sharp)}</div>
+            <div class="text-xs text-accent"><b>Quick check:</b> ${esc(g.check)}</div>
+          </div>`).join('')}
+        <button onclick="app.setWorkshopTab('build')" class="btn btn-primary w-full press">Build a Story Now →</button>
+      </div>`;
+  } else if (ui.wsTab === 'build') {
+    const d = ui.wsDraft;
+    body = `
+      <div class="col gap-3">
+        ${recaps.length ? `
+          <div>
+            <label class="field-label">Pull from a Recent Recap (Optional)</label>
+            <select onchange="app.wsPullRecap(this.value)" class="field-select">
+              <option value="">Choose a recap to turn into a story...</option>
+              ${recaps.map((j) => `<option value="${j.id}">${esc(fmtDate(j.createdAt))} — ${esc((j.title || 'Recap').slice(0, 38))}</option>`).join('')}
+            </select>
+          </div>` : ''}
+
+        <div>
+          <label class="field-label">1. The Raw Moment</label>
+          <textarea id="wsRawInput" rows="3" placeholder="Dump what happened in 2–3 messy sentences, or tap Voice..."
+            oninput="app.wsOnRawInput(this.value)" class="field-area">${esc(ui.wsRaw)}</textarea>
+        </div>
+
+        ${isRecBuild ? `
+          <div class="card-danger row gap-2" style="padding:10px 12px">
+            <button onclick="app.wsToggleBuildMic()" class="btn btn-danger btn-sm mic-live press">${IC.stop}<span>Find Angles</span></button>
+            <div class="meter-track"><div id="wsMeter" class="meter-fill"></div></div>
+            <span id="wsTimer" class="text-xs fw-bold tnum">${fmtSecs(ui.recSeconds)}</span>
+          </div>` : `
+          <div class="row gap-2">
+            <button onclick="app.wsToggleBuildMic()" class="btn btn-soft btn-sm press">${IC.mic}<span>Voice Seed</span></button>
+            <button onclick="app.wsFindAngles()" class="btn btn-primary btn-sm flex-1 press">${IC.spark}<span>Find 3 Story Angles</span></button>
+          </div>`}
+
+        ${ui.wsAngles.length ? `
+          <div class="col gap-2 sep">
+            <span class="section-kicker">2. Pick Your Angle</span>
+            ${ui.wsAngles.map((a, idx) => `
+              <button onclick="app.wsSelectAngle(${idx})" class="angle-card ${ui.wsSelectedAngleIdx === idx ? 'active' : ''} col gap-1 press">
+                <div class="fw-bold text-sm">${esc(a.label)}</div>
+                <div class="text-xs text-muted">${esc(a.premise)}</div>
+                <div class="text-xs fw-semi mt-1">"${esc(a.openingHook)}"</div>
+              </button>`).join('')}
+            <button onclick="app.wsDraftBeats()" class="btn btn-primary w-full press">Build 4-Beat Outline →</button>
+          </div>` : ''}
+
+        ${d ? `
+          <div class="col gap-2 sep">
+            <span class="section-kicker">3. 4-Beat Story Outline</span>
+            <div><label class="field-label">Title</label><input id="wsTitle" type="text" value="${esc(d.title || '')}" class="field field-sm" /></div>
+            <div><label class="field-label">Hook (First 5 Seconds)</label><input id="wsHook" type="text" value="${esc(d.hook || '')}" class="field field-sm" /></div>
+            <div><label class="field-label">Tension / Escalation</label><textarea id="wsTension" rows="3" class="field-area">${esc(d.tension || '')}</textarea></div>
+            <div><label class="field-label">One Specific Detail / Quote</label><input id="wsDetail" type="text" value="${esc(d.detail || '')}" class="field field-sm" /></div>
+            <div><label class="field-label">The Button (Stop Here)</label><input id="wsButton" type="text" value="${esc(d.button || '')}" class="field field-sm" /></div>
+            <div class="grid-2 gap-2">
+              <div><label class="field-label">Real-World Cue</label><input id="wsTrigger" type="text" value="${esc(d.trigger || '')}" class="field field-sm" /></div>
+              <div><label class="field-label">Crowd</label>
+                <select id="wsCrowd" class="field-select">
+                  ${['Close Mates', 'Safe for Work', 'Parents'].map((c) => `<option ${d.crowd === c ? 'selected' : ''}>${c}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="grid-2 gap-2 mt-1">
+              <button onclick="app.wsSaveDraft(false)" class="btn btn-primary btn-sm press">Save to Stories</button>
+              <button onclick="app.wsSaveDraft(true)" class="btn btn-soft btn-sm press">Save &amp; Rehearse →</button>
+            </div>
+          </div>` : ''}
+      </div>`;
+  } else {
+    // Rehearse & Coach Tab
+    const fb = ui.wsFeedback;
+    const currentTitle = activeStory?.title || ui.wsDraft?.title || 'Draft Story';
+    const currentSummary = activeStory
+      ? (activeStory.compression?.tight || activeStory.beats || activeStory.hook || '')
+      : ui.wsDraft
+        ? [ui.wsDraft.hook, ui.wsDraft.tension, ui.wsDraft.button].filter(Boolean).join(' ')
+        : '';
+
+    body = `
+      <div class="col gap-3">
+        ${stories.length ? `
+          <div>
+            <label class="field-label">Story to Rehearse</label>
+            <select onchange="app.wsPickStory(this.value)" class="field-select">
+              <option value="">${ui.wsDraft ? `Current Workshop Draft: ${esc(ui.wsDraft.title)}` : 'Freestyle telling (no saved story selected)'}</option>
+              ${stories.map((s) => `<option value="${s.id}" ${s.id === ui.wsStoryId ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}
+            </select>
+          </div>` : ''}
+
+        ${currentSummary ? `
+          <details class="acc card-soft">
+            <summary class="text-xs fw-semi text-muted"><span>Peek at Notes (${esc(currentTitle)})</span>${IC.chev}</summary>
+            <div class="text-xs text-muted mt-2 pre-wrap">${esc(currentSummary)}</div>
+          </details>` : ''}
+
+        ${fb ? `
+          <div class="vibe-card vibe-good col gap-2">
+            <div class="row-between gap-2">
+              <span class="badge">${esc(fb.pacingVerdict || 'Story Coach')}</span>
+              ${ui.selfAudioUrl ? `<button onclick="app.playSelfAudio()" class="btn btn-soft btn-xs press">${IC.play}<span>Hear Yourself</span></button>` : ''}
+            </div>
+            ${fb.transcript ? `<div class="text-xs text-muted"><i>"${esc(fb.transcript.slice(0, 180))}${fb.transcript.length > 180 ? '...' : ''}"</i></div>` : ''}
+            <div class="text-sm"><b>Hook Check:</b> ${esc(fb.hookCheck || '')}</div>
+            ${(fb.cutList || []).length ? `
+              <div class="text-sm"><b>Cut List:</b>
+                <ul style="margin:4px 0 0;padding-left:18px" class="text-xs col gap-1">${fb.cutList.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
+              </div>` : ''}
+            <div class="text-sm"><b>Vividness Upgrade:</b> ${esc(fb.vividnessUpgrade || '')}</div>
+            <div class="text-sm"><b>Button Check:</b> ${esc(fb.buttonCheck || '')}</div>
+            ${fb.deliveryNote ? `<div class="text-xs text-accent"><b>Voice pacing:</b> ${esc(fb.deliveryNote)}</div>` : ''}
+            ${fb.polished?.beats ? `
+              <div class="card-soft col gap-1 mt-1">
+                <span class="section-kicker text-accent">Tightened Cut</span>
+                ${fb.polished.hook ? `<div class="text-xs fw-bold">"${esc(fb.polished.hook)}"</div>` : ''}
+                <div class="text-xs text-muted">${esc(fb.polished.beats)}</div>
+                ${fb.polished.punchline ? `<div class="text-xs fw-semi">Button: "${esc(fb.polished.punchline)}"</div>` : ''}
+              </div>` : ''}
+            <div class="grid-2 gap-2 mt-1">
+              <button onclick="app.wsSavePolished()" class="btn btn-primary btn-sm press">Save Polished Cut</button>
+              <button onclick="app.wsResetFeedback()" class="btn btn-soft btn-sm press">Rehearse Again</button>
+            </div>
+          </div>` : isRecRehearse ? `
+          <div class="card-danger col gap-2" style="padding:12px">
+            <div class="row-between text-xs fw-bold">
+              <span>Tell it out loud (aim for 30–60s)</span>
+              <span id="wsRehTimer" class="tnum">${fmtSecs(ui.recSeconds)}</span>
+            </div>
+            <div class="meter-track"><div id="wsRehMeter" class="meter-fill"></div></div>
+            <button onclick="app.wsToggleRehearseMic()" class="btn btn-danger btn-sm mic-live w-full press">${IC.stop}<span>Stop &amp; Coach Me</span></button>
+          </div>` : `
+          <div class="col gap-2">
+            <button onclick="app.wsToggleRehearseMic()" class="btn btn-primary w-full press">${IC.mic}<span>Tell It Out Loud (30–60s)</span></button>
+            <div class="text-xs text-muted text-center">or paste/type your telling below:</div>
+            <textarea id="wsRehearseText" rows="4" placeholder="Write how you would actually tell this at dinner..." class="field-area"></textarea>
+            <button onclick="app.wsCoachText()" class="btn btn-soft w-full press">${IC.spark}<span>Get Story Feedback</span></button>
+          </div>`}
+      </div>`;
+  }
+
+  openModal(`
+    <div class="col gap-3">
+      <div class="row-between">
+        <div class="row gap-1 fw-bold text-base">${IC.spark}<span>Story Workshop</span></div>
+        <button onclick="app.closeModal(true)" class="icon-btn press" style="width:32px;height:32px">${IC.x}</button>
+      </div>
+      <div class="seg">
+        <button onclick="app.setWorkshopTab('guide')" class="seg-btn ${ui.wsTab === 'guide' ? 'active' : ''}">Field Guide</button>
+        <button onclick="app.setWorkshopTab('build')" class="seg-btn ${ui.wsTab === 'build' ? 'active' : ''}">Build</button>
+        <button onclick="app.setWorkshopTab('rehearse')" class="seg-btn ${ui.wsTab === 'rehearse' ? 'active' : ''}">Rehearse</button>
+      </div>
+      ${body}
+    </div>
+  `);
+}
+
+// --- OTHER MODAL BUILDERS ---
 
 function renderDetailModal(col, id) {
   const item = store.getActive(col).find((x) => x.id === id);
@@ -931,6 +1128,7 @@ function renderDetailModal(col, id) {
       <div class="row-between gap-2">
         <span class="section-kicker">${esc(col === 'pitches' ? 'Note' : col === 'vault' ? 'Quip' : col.slice(0, -1))}</span>
         <div class="row gap-1">
+          ${col === 'stories' ? `<button onclick="app.openWorkshop('rehearse','${id}')" class="btn btn-soft btn-xs press">${IC.spark}<span>Workshop</span></button>` : ''}
           <button onclick="app.shareItem('${col}','${id}')" class="icon-btn press" aria-label="Share">${IC.share}</button>
           <button onclick="app.closeModal()" class="icon-btn press" aria-label="Close">${IC.x}</button>
         </div>
@@ -1058,7 +1256,8 @@ function renderDetailModal(col, id) {
 function renderWarmUpModal() {
   if (!ui.warmCards.length) {
     openModal(`
-      <div class="col gap-3 text-center">
+      <div class="col gap-3 text-center" style="align-items:center">
+        <img src="./flint-spark.gif" alt="" class="spark-gif spark-lg" onerror="this.style.display='none'" />
         <div class="fw-bold text-base">Warm-Up Complete</div>
         <div class="text-prose">All caught up for today. New cards enter your Warm-Up queue 24 hours after capture.</div>
         <button onclick="app.closeModal(true)" class="btn btn-primary w-full press">Done</button>
@@ -1089,7 +1288,7 @@ function renderWarmUpModal() {
         ${it.trigger ? `<div class="text-xs text-accent">Cue: ${esc(it.trigger)}</div>` : ''}
       </div>
 
-      ${ui.warmSilent ? (
+      ${ui.warmLoading ? sparkLoader('Checking recall & Pub Test...') : ui.warmSilent ? (
         !ui.warmFlipped ? `
           <div class="text-sm text-muted text-center">Rehearse the hook and key beats silently in your head, then flip to check yourself.</div>
           <button onclick="app.warmUpFlip()" class="btn btn-primary w-full press">Reveal Card</button>
@@ -1127,10 +1326,10 @@ function renderWarmUpModal() {
             <span id="warmTimer" class="text-xs fw-bold tnum">${fmtSecs(ui.recSeconds)}</span>
           </div>` : `
           <div class="col gap-2">
-            <button onclick="app.warmUpToggleMic()" class="btn btn-primary w-full press" ${ui.warmLoading ? 'disabled' : ''}>${IC.mic}<span>${ui.warmLoading ? 'Grading...' : 'Speak From Memory'}</span></button>
+            <button onclick="app.warmUpToggleMic()" class="btn btn-primary w-full press">${IC.mic}<span>Speak From Memory</span></button>
             <div class="row gap-1">
               <input id="warmTextInput" type="text" placeholder="Or type quick recall..." onkeydown="if(event.key==='Enter')app.warmUpSubmitText()" class="field field-sm flex-1" />
-              <button onclick="app.warmUpSubmitText()" class="btn btn-soft btn-sm press" ${ui.warmLoading ? 'disabled' : ''}>Check</button>
+              <button onclick="app.warmUpSubmitText()" class="btn btn-soft btn-sm press">Check</button>
             </div>
           </div>`
       )}
@@ -1231,7 +1430,7 @@ function renderSearchModal() {
         <button onclick="app.runAskBank()" class="btn btn-primary press" ${ui.searchLoading ? 'disabled' : ''}>${ui.searchLoading ? '...' : 'Ask AI'}</button>
       </div>
 
-      ${ui.searchAI ? `
+      ${ui.searchLoading ? sparkLoader('Searching your archive...') : ui.searchAI ? `
         <div class="card-accent col gap-2">
           <div class="row gap-1 text-xs fw-bold">${IC.spark}<span>Ask My Bank</span></div>
           <div class="text-sm pre-wrap" style="color:var(--ink)">${esc(ui.searchAI.answer)}</div>
@@ -1293,9 +1492,7 @@ window.app = {
     render();
   },
 
-  markModalDirty() {
-    ui.modalDirty = true;
-  },
+  markModalDirty() { ui.modalDirty = true; },
 
   closeModal(force = false) {
     if (!ui.modalOpen) return;
@@ -1314,6 +1511,257 @@ window.app = {
     store.state.dismissedRestoreBanner = true;
     await store.save({ skipSync: true });
     render();
+  },
+
+  // --- Story Workshop Handlers (v4.8) ---
+  openWorkshop(tab = 'guide', storyId = '') {
+    ui.wsTab = tab;
+    ui.wsStoryId = storyId || '';
+    ui.wsFeedback = null;
+    ui.wsLoading = '';
+    setSelfAudio(null);
+    renderWorkshopModal();
+  },
+
+  setWorkshopTab(tab) {
+    stopActiveRecording(true);
+    ui.wsTab = tab;
+    ui.wsLoading = '';
+    renderWorkshopModal();
+  },
+
+  wsPullRecap(journalId) {
+    const j = store.getActive('journal').find((x) => x.id === journalId);
+    if (!j) return;
+    ui.wsRaw = `${j.title ? `${j.title}: ` : ''}${j.body || ''}`.trim();
+    ui.wsAngles = [];
+    ui.wsDraft = null;
+    renderWorkshopModal();
+  },
+
+  wsOnRawInput(val) { ui.wsRaw = val; },
+
+  async wsToggleBuildMic() {
+    if (ui.recTarget === 'ws_build' && ui.recCtrl) {
+      haptic(10);
+      const c = ui.recCtrl; ui.recCtrl = null; ui.recTarget = null;
+      const blob = await c.stop();
+      if (blob && blob.size > 0) await this.wsFindAngles(blob);
+      else renderWorkshopModal();
+      return;
+    }
+    try {
+      haptic(10);
+      ui.recTarget = 'ws_build'; ui.recSeconds = 0;
+      ui.recCtrl = await startRecording({
+        onLevel: (lvl) => { const m = $('wsMeter'); if (m) m.style.width = `${Math.max(4, Math.round(lvl * 100))}%`; },
+        onTick: (sec) => { ui.recSeconds = sec; const t = $('wsTimer'); if (t) t.textContent = fmtSecs(sec); }
+      });
+      renderWorkshopModal();
+    } catch (errInfo) {
+      ui.recTarget = null; ui.recCtrl = null;
+      showMicErrorModal(errInfo);
+    }
+  },
+
+  async wsFindAngles(audioBlob = null) {
+    const raw = ($('wsRawInput')?.value ?? ui.wsRaw).trim();
+    ui.wsRaw = raw;
+    if (!raw && !audioBlob) { showToast('Describe a moment or record a voice seed first.'); return; }
+    ui.wsLoading = 'Finding 3 conversational story angles...';
+    renderWorkshopModal();
+    try {
+      const res = await workshopFindAngles({ rawMoment: raw, audioBlob });
+      if (res.rawTranscript) ui.wsRaw = res.rawTranscript;
+      ui.wsAngles = Array.isArray(res.angles) ? res.angles : [];
+      ui.wsSelectedAngleIdx = 0;
+      ui.wsDraft = null;
+    } catch (err) {
+      showToast(err.message);
+    }
+    ui.wsLoading = '';
+    renderWorkshopModal();
+  },
+
+  wsSelectAngle(idx) {
+    ui.wsSelectedAngleIdx = idx;
+    renderWorkshopModal();
+  },
+
+  async wsDraftBeats() {
+    const angle = ui.wsAngles[ui.wsSelectedAngleIdx];
+    if (!ui.wsRaw) { showToast('Add a raw moment first.'); return; }
+    ui.wsLoading = 'Shaping your 4-beat story outline...';
+    renderWorkshopModal();
+    try {
+      ui.wsDraft = await workshopDraftBeats({
+        rawMoment: ui.wsRaw,
+        angleLabel: angle?.label || '',
+        openingHook: angle?.openingHook || ''
+      });
+    } catch (err) {
+      showToast(err.message);
+    }
+    ui.wsLoading = '';
+    renderWorkshopModal();
+  },
+
+  async wsSaveDraft(openRehearse = false) {
+    const title = ($('wsTitle')?.value || ui.wsDraft?.title || 'Untitled Story').trim();
+    const hook = ($('wsHook')?.value || ui.wsDraft?.hook || '').trim();
+    const tension = ($('wsTension')?.value || ui.wsDraft?.tension || '').trim();
+    const detail = ($('wsDetail')?.value || ui.wsDraft?.detail || '').trim();
+    const button = ($('wsButton')?.value || ui.wsDraft?.button || '').trim();
+    const trigger = ($('wsTrigger')?.value || ui.wsDraft?.trigger || '').trim();
+    const crowd = $('wsCrowd')?.value || ui.wsDraft?.crowd || 'Close Mates';
+    const fullBeats = [tension, detail].filter(Boolean).join(' ');
+    const comp = ui.wsDraft?.compression || {};
+
+    const created = await store.addItem('stories', {
+      title,
+      hook,
+      beats: fullBeats || hook,
+      punchline: button,
+      trigger,
+      crowd,
+      retired: false,
+      rawTranscript: ui.wsRaw || '',
+      compression: {
+        full: comp.full || [hook, tension, detail, button].filter(Boolean).join(' '),
+        tight: comp.tight || [hook, detail, button].filter(Boolean).join(' '),
+        oneLiner: comp.oneLiner || button || hook
+      },
+      tags: Array.isArray(ui.wsDraft?.tags) ? ui.wsDraft.tags : [],
+      whisper: null,
+      sr: defaultSR(),
+      aiStatus: 'done'
+    });
+
+    haptic(10);
+    if (openRehearse && created) {
+      ui.wsStoryId = created.id;
+      ui.wsTab = 'rehearse';
+      ui.wsFeedback = null;
+      renderWorkshopModal();
+      showToast('Saved — ready to rehearse');
+    } else {
+      forceCloseModal(false);
+      showToast('Saved to Stories');
+    }
+  },
+
+  wsPickStory(storyId) {
+    ui.wsStoryId = storyId;
+    ui.wsFeedback = null;
+    setSelfAudio(null);
+    renderWorkshopModal();
+  },
+
+  async wsToggleRehearseMic() {
+    if (ui.recTarget === 'ws_rehearse' && ui.recCtrl) {
+      haptic(10);
+      const c = ui.recCtrl; ui.recCtrl = null; ui.recTarget = null;
+      const blob = await c.stop();
+      if (blob && blob.size > 0) await this.wsCoachAudio(blob);
+      else renderWorkshopModal();
+      return;
+    }
+    try {
+      haptic(10);
+      ui.recTarget = 'ws_rehearse'; ui.recSeconds = 0;
+      ui.recCtrl = await startRecording({
+        onLevel: (lvl) => { const m = $('wsRehMeter'); if (m) m.style.width = `${Math.max(4, Math.round(lvl * 100))}%`; },
+        onTick: (sec) => { ui.recSeconds = sec; const t = $('wsRehTimer'); if (t) t.textContent = fmtSecs(sec); }
+      });
+      renderWorkshopModal();
+    } catch (errInfo) {
+      ui.recTarget = null; ui.recCtrl = null;
+      showMicErrorModal(errInfo);
+    }
+  },
+
+  async wsCoachAudio(blob) {
+    setSelfAudio(blob);
+    const s = store.getActive('stories').find((x) => x.id === ui.wsStoryId);
+    const title = s?.title || ui.wsDraft?.title || 'Rehearsed Story';
+    const draftText = s ? [s.hook, s.beats, s.punchline].filter(Boolean).join('\n') : '';
+    ui.wsLoading = 'Analyzing hook, pacing, cut list & button...';
+    renderWorkshopModal();
+    try {
+      ui.wsFeedback = await workshopCoachStory({ title, draftText, audioBlob: blob });
+    } catch (err) {
+      showToast(err.message);
+    }
+    ui.wsLoading = '';
+    renderWorkshopModal();
+  },
+
+  async wsCoachText() {
+    const txt = ($('wsRehearseText')?.value || '').trim();
+    const s = store.getActive('stories').find((x) => x.id === ui.wsStoryId);
+    const fallback = s ? [s.hook, s.beats, s.punchline].filter(Boolean).join('\n') : '';
+    const spokenText = txt || fallback;
+    if (!spokenText) { showToast('Type your telling or select a story first.'); return; }
+    ui.wsLoading = 'Analyzing hook, pacing, cut list & button...';
+    renderWorkshopModal();
+    try {
+      ui.wsFeedback = await workshopCoachStory({
+        title: s?.title || ui.wsDraft?.title || 'Story Draft',
+        draftText: fallback,
+        spokenText
+      });
+    } catch (err) {
+      showToast(err.message);
+    }
+    ui.wsLoading = '';
+    renderWorkshopModal();
+  },
+
+  async wsSavePolished() {
+    const pol = ui.wsFeedback?.polished;
+    if (!pol) return;
+    const s = store.getActive('stories').find((x) => x.id === ui.wsStoryId);
+    if (s) {
+      await store.updateItem('stories', s.id, {
+        hook: pol.hook || s.hook,
+        beats: pol.beats || s.beats,
+        punchline: pol.punchline || s.punchline,
+        rawTranscript: ui.wsFeedback.transcript || s.rawTranscript || '',
+        compression: {
+          full: pol.beats || s.compression?.full || '',
+          tight: pol.tight || s.compression?.tight || '',
+          oneLiner: pol.oneLiner || s.compression?.oneLiner || ''
+        }
+      }, { saveRevision: true });
+      forceCloseModal(false);
+      showUndoToast('Polished cut saved to Story');
+    } else {
+      await store.addItem('stories', {
+        title: ui.wsDraft?.title || 'Polished Story',
+        hook: pol.hook || '',
+        beats: pol.beats || '',
+        punchline: pol.punchline || '',
+        trigger: ui.wsDraft?.trigger || '',
+        crowd: ui.wsDraft?.crowd || 'Close Mates',
+        retired: false,
+        rawTranscript: ui.wsFeedback.transcript || '',
+        compression: {
+          full: pol.beats || '',
+          tight: pol.tight || pol.hook || '',
+          oneLiner: pol.oneLiner || pol.punchline || ''
+        },
+        sr: defaultSR(),
+        aiStatus: 'done'
+      });
+      forceCloseModal(false);
+      showToast('Saved new polished story');
+    }
+  },
+
+  wsResetFeedback() {
+    ui.wsFeedback = null;
+    setSelfAudio(null);
+    renderWorkshopModal();
   },
 
   // --- Capture ---
@@ -1836,7 +2284,7 @@ window.app = {
 
   // --- Weekly Digest & Monthly Snapshot ---
   async openWeeklyDigest() {
-    openModal(`<div class="empty-state animate-pulse">Synthesizing your last 7 days...</div>`);
+    openModal(sparkLoader('Synthesizing your last 7 days...'));
     try {
       const d = await generateWeeklyDigest();
       ui.lastDigestText = `Weekly Digest — ${d.headline}\n\n${(d.highlights || []).map((h) => `• ${h}`).join('\n')}${d.topLine ? `\n\nIn one line: "${d.topLine}"` : ''}`;
@@ -1861,7 +2309,7 @@ window.app = {
   },
 
   async openMonthlySnapshot(monthKey) {
-    openModal(`<div class="empty-state animate-pulse">Building ${esc(fmtMonthLabel(monthKey))} Snapshot...</div>`);
+    openModal(sparkLoader(`Building ${fmtMonthLabel(monthKey)} Snapshot...`));
     try {
       const s = await generateMonthlySnapshot(monthKey);
       ui.lastDigestText = `${fmtMonthLabel(monthKey)}: ${s.title}\n\n${(s.highlights || []).map((h) => `• ${h}`).join('\n')}${s.standoutLine ? `\n\nStandout: "${s.standoutLine}"` : ''}`;
@@ -2083,7 +2531,7 @@ window.app = {
     render();
   },
 
-  // --- Walk Mode (Bluetooth-Safe State Machine + Tap Fallback) ---
+  // --- Walk Mode ---
   async toggleWalkMode() {
     if (ui.walkMode) {
       ui.walkMode = false;
@@ -2403,7 +2851,10 @@ window.app = {
           </details>` : ''}
 
         <button onclick="app.saveSettings()" class="btn btn-primary w-full press">Save Settings</button>
-        <div class="text-center text-xs text-muted">Flint ${APP_VERSION} · Local-First IndexedDB</div>
+        <div class="row gap-2 text-xs text-muted" style="justify-content:center">
+          <img src="./flint-spark.gif" alt="" class="spark-gif spark-sm" onerror="this.style.display='none'" />
+          <span>Flint ${APP_VERSION} · Local-First IndexedDB</span>
+        </div>
       </div>
     `);
   },
@@ -2529,7 +2980,6 @@ window.app = {
 async function boot() {
   await store.init();
 
-  // Handle Share Target / PWA Shortcuts
   const params = new URLSearchParams(location.search);
   const shared = [params.get('title'), params.get('text'), params.get('url')].filter(Boolean).join(' — ');
   if (shared) {
@@ -2539,7 +2989,6 @@ async function boot() {
   }
   if (['today', 'bank', 'spar'].includes(params.get('tab'))) ui.tab = params.get('tab');
 
-  // PIN lock on boot + 5-min background auto-re-lock
   if (store.state.settings.pin) {
     $('pinOverlay').classList.remove('hidden');
     setTimeout(() => $('pinInput')?.focus(), 80);
@@ -2552,7 +3001,6 @@ async function boot() {
     }
   });
 
-  // Android Back button modal guard
   window.addEventListener('popstate', () => {
     if (!ui.modalOpen) return;
     if (ui.modalDirty) {
@@ -2564,7 +3012,6 @@ async function boot() {
     forceCloseModal(true);
   });
 
-  // Defer background re-renders while actively typing inside #appView
   store.subscribe((_, meta) => {
     updateHeaderChrome();
     if (meta?.background && isTypingInApp()) {
@@ -2584,12 +3031,10 @@ async function boot() {
     }, 120);
   });
 
-  // System theme live listener
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (store.state.settings.theme === 'system') store.applyTheme('system');
   });
 
-  // Service Worker registration & update banner
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').then((reg) => {
       if (reg.waiting) { ui.waitingWorker = reg.waiting; $('updateBanner').classList.remove('hidden'); }
@@ -2608,7 +3053,6 @@ async function boot() {
 
   render();
 
-  // Sequential background boot tasks (prevents free-tier 429 bursts)
   setTimeout(async () => {
     if (!navigator.onLine) return;
     if (store.state.settings.gistToken) await store.pullFromGist({ silent: true });
