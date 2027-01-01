@@ -492,3 +492,17 @@ let wakeLock = null;
 export async function acquireWakeLock() {
   try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
 }
+export async function releaseWakeLock() {
+  try { if (wakeLock) { await wakeLock.release(); wakeLock = null; } } catch (_) {}
+}
+export function speakText(text) {
+  return new Promise((resolve) => {
+    if (!('speechSynthesis' in window)) return resolve();
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.05;
+    u.onend = () => setTimeout(resolve, 350);
+    u.onerror = () => resolve();
+    window.speechSynthesis.speak(u);
+  });
+}
