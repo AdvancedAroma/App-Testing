@@ -553,3 +553,56 @@ html[data-theme="light"] .toast-action { color: #FDBA74; }
   border: 1px solid var(--border);
   color: var(--ink);
 }
+
+/* v4.8 Spark GIF & Story Workshop */
+.brand-spark { width: 20px; height: 20px; }
+.spark-gif {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  object-fit: cover;
+  background: #111110;
+  border: 1px solid var(--border);
+  display: block;
+}
+.spark-lg { width: 72px; height: 72px; border-radius: 18px; }
+.spark-sm { width: 28px; height: 28px; border-radius: 8px; }
+.spark-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.compare-box {
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.compare-flat {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.compare-sharp {
+  background: var(--ok-soft);
+  border: 1px solid var(--ok-border);
+  color: var(--ink);
+}
+.angle-card {
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 11px 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.angle-card.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
