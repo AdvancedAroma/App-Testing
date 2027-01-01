@@ -1,1375 +1,2622 @@
-import { store, APP_VERSION } from './store.js';
 import {
-  VENUES, PARTNER_PERSONAS, CRUTCH_CONSTRAINTS, WIT_MUSCLES,
-  RECAP_PROMPTS, BANTER_SCENARIOS, RESCUE_DRAWER
+  store, APP_VERSION, localDateKey, localMonthKey, fmtDate, fmtMonthLabel, defaultSR
+} from './store.js';
+import {
+  VENUES, VOICE_STYLES, PARTNER_PERSONAS, CRUTCH_CONSTRAINTS, WIT_MUSCLES,
+  RECAP_PROMPTS, SNAP_CATEGORIES, BANTER_SCENARIOS, RESCUE_DRAWER
 } from './data.js';
 import {
-  testConnection, polishCapturedItem, auditBanterLine, streamPartnerReply,
-  refillScenarioCache, evaluateBlindTell, evaluateFeynman, askMyBank,
-  generateWeeklyDigest, processAIQueue, createAudioRecorder,
-  acquireWakeLock, releaseWakeLock, speakText
+  testConnection, startRecording, startHandsFreeTurn, stopSpeaking, speakText,
+  enqueueAIJob, processAIQueue, askMyBank, generateWeeklyDigest, generateMonthlySnapshot,
+  generateCatchMeUp, auditSnap, stepRally, transcribeQuickAudio, gradeBlitz5,
+  auditWarmUp, refillScenarioCache
 } from './ai.js';
 
-const ui = {
-  tab: 'today', // today | bank | spar
-  bankSub: 'stories', // stories | pitches | people | journal | vault
-  activeTag: null,
-  captureMode: 'journal', // journal | stories | pitches | people
-  sparMode: 'snap', // snap | rally | rapid
-  personaId: 'mate',
-  scenario: null,
-  sparHistory: [],
-  sparAudit: null,
-  sparLoading: false,
-  rapidQueue: [],
-  rapidAnswers: [],
-  rapidTimer: null,
-  rapidLeft: 5,
-  walkActive: false,
-  activeRecorder: null,
-  recordingFor: null, // 'capture' | 'spar' | 'warmup'
-  briefingText: '',
-  headingVenue: 'pub',
-  headingPersonId: '',
-  modalOpen: false,
-  modalDirty: false,
-  toastTimer: null,
-  swWaiting: null,
-  pinUnlocked: false
+// --- Inline Stroke Icons (1.8px) ---
+const svg = (paths, cls = 'svg-sm') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+
+const IC = {
+  mic: svg('<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>'),
+  stop: svg('<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>'),
+  headphones: svg('<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z"/>'),
+  spark: svg('<path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"/>'),
+  volume: svg('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'),
+  play: svg('<polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/>'),
+  check: svg('<polyline points="20 6 9 17 4 12"/>'),
+  share: svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>'),
+  copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+  plus: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
+  chev: svg('<polyline points="6 9 12 15 18 9"/>', 'svg-sm chev'),
+  star: (filled) => svg(`<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"${filled ? ' fill="currentColor"' : ''}/>`),
+  x: svg('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>'),
+  refresh: svg('<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>'),
+  alert: svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>')
 };
 
-function esc(str = '') {
-  return String(str)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// --- UI State ---
+const ui = {
+  tab: 'today',
+  captureMode: 'journal', // journal (Smart Dump), stories, pitches, people
+  capturePromptIdx: Math.floor(Math.random() * RECAP_PROMPTS.length),
+  captureDraft: sessionStorage.getItem('flint_draft') || '',
+  recCtrl: null,
+  recTarget: null, // 'capture' | 'spar' | 'warmup' | 'blitz'
+  recSeconds: 0,
+  recWarn: false,
+
+  bankTab: 'stories',
+  bankSort: 'newest',
+  storyFilter: 'active', // 'active' | 'retired'
+  storyComp: {}, // { [id]: 'full' | 'tight' | 'oneLiner' }
+  journalMonth: 'all',
+
+  sparMode: 'snap', // 'snap' | 'rally' | 'blitz'
+  personaId: 'mate',
+  snapCategory: 'All',
+  currentScenario: null,
+  snapLoading: false,
+  snapFeedback: null,
+  snapIsSecondTake: false,
+  hotTakeTurn: 1,
+  hotTakePushback: '',
+  selfAudioUrl: null,
+
+  rallyScenario: null,
+  rallyHistory: [],
+  rallyTurn: 1,
+  rallyMicroCue: '',
+  rallyDebrief: null,
+  rallyLoading: false,
+
+  walkMode: false,
+  walkState: 'idle', // 'idle' | 'speaking' | 'listening' | 'coaching'
+  walkCtrl: null,
+
+  blitzInput: 'voice', // 'voice' | 'type'
+  blitzPhase: 'idle', // 'idle' | 'running' | 'grading' | 'done'
+  blitzPrompts: [],
+  blitzIndex: 0,
+  blitzLeft: 6,
+  blitzTimer: null,
+  blitzRecords: [], // { prompt, answer, blob }
+  blitzResult: null,
+
+  modalOpen: false,
+  modalDirty: false,
+  modalDiscardPrompt: false,
+  detailRawOpen: false,
+
+  outingVenue: 'pub',
+  outingPeople: [],
+  outingCatchDays: 14,
+  outingCatch: null,
+  outingCatchLoading: false,
+  outingPlaying: false,
+
+  warmCards: [],
+  warmIdx: 0,
+  warmSilent: false,
+  warmFlipped: false,
+  warmLoading: false,
+  warmAudit: null,
+
+  searchQuery: '',
+  searchAI: null,
+  searchLoading: false,
+
+  waitingWorker: null,
+  pendingRender: false,
+  hiddenAt: null,
+  lastDigestText: ''
+};
+
+const $ = (id) => document.getElementById(id);
+const appView = $('appView');
+const modalRoot = $('modalRoot');
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-function fmtDate(ts) {
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+function haptic(ms = 10) {
+  try { navigator.vibrate?.(ms); } catch (_) {}
 }
 
-function showToast(msg, { actionLabel = '', onAction = null, ms = 3200 } = {}) {
-  const el = document.getElementById('toast');
-  const msgEl = document.getElementById('toastMsg');
-  const btn = document.getElementById('toastActionBtn');
-  msgEl.textContent = msg;
+function fmtSecs(s) {
+  const m = Math.floor(s / 60);
+  const rem = String(s % 60).padStart(2, '0');
+  return `${m}:${rem}`;
+}
+
+function autoGrow(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+}
+
+function setSelfAudio(blob) {
+  if (ui.selfAudioUrl) { URL.revokeObjectURL(ui.selfAudioUrl); ui.selfAudioUrl = null; }
+  if (blob) ui.selfAudioUrl = URL.createObjectURL(blob);
+}
+
+function showToast(msg, actionLabel = '', onAction = null) {
+  const el = $('toast');
+  $('toastMsg').textContent = msg;
+  const btn = $('toastActionBtn');
   if (actionLabel && onAction) {
     btn.textContent = actionLabel;
-    btn.onclick = () => { el.classList.add('hidden'); onAction(); };
     btn.classList.remove('hidden');
+    btn.onclick = async () => { el.classList.add('hidden'); await onAction(); };
   } else {
     btn.classList.add('hidden');
+    btn.onclick = null;
   }
   el.classList.remove('hidden');
-  clearTimeout(ui.toastTimer);
-  ui.toastTimer = setTimeout(() => el.classList.add('hidden'), actionLabel ? 5000 : ms);
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.add('hidden'), actionLabel ? 5000 : 3000);
 }
 
-function handleAIError(err) {
-  if (err?.message === 'NO_API_KEY') {
-    showToast('Add your Gemini API key first.', {
-      actionLabel: 'Open Settings →',
-      onAction: () => window.app.openSettings()
-    });
-  } else {
-    showToast('AI: ' + (err?.message || 'Request failed'));
-  }
-}
-
-function openModal(html, { dirtyGuard = false } = {}) {
-  ui.modalOpen = true;
-  ui.modalDirty = false;
-  if (!history.state?.modal) history.pushState({ modal: true }, '');
-  const root = document.getElementById('modalRoot');
-  root.innerHTML = `<div class="bg-surface w-full sm:max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl p-5 shadow-xl border border-borderWarm">${html}</div>`;
-  root.classList.remove('hidden');
-  root.onclick = (e) => {
-    if (e.target !== root) return;
-    if (dirtyGuard && ui.modalDirty && !confirm('Discard unsaved edits?')) return;
-    closeModal();
-  };
-}
-
-function closeModal(fromPop = false) {
-  if (ui.activeRecorder) { ui.activeRecorder.cancel(); ui.activeRecorder = null; ui.recordingFor = null; }
-  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-  const root = document.getElementById('modalRoot');
-  root.classList.add('hidden');
-  root.innerHTML = '';
-  const wasOpen = ui.modalOpen;
-  ui.modalOpen = false;
-  ui.modalDirty = false;
-  if (wasOpen && !fromPop && history.state?.modal) history.back();
+function showUndoToast(msg) {
+  showToast(msg, 'Undo', async () => {
+    const lbl = await store.undoLast();
+    if (lbl) showToast(lbl);
+  });
 }
 
 function updateHeaderChrome() {
-  const dot = document.getElementById('syncDot');
+  const dot = $('syncDot');
   if (dot) {
-    const map = { idle: 'bg-stone-300', syncing: 'bg-amber-400 animate-pulse', synced: 'bg-emerald-500', error: 'bg-red-500' };
-    dot.className = `w-2 h-2 rounded-full ${map[store.syncStatus] || 'bg-stone-300'}`;
+    dot.className = `sync-dot ${store.syncStatus !== 'idle' ? store.syncStatus : (store.state.settings.gistToken ? 'synced' : '')}`;
+    dot.title = store.state.settings.gistToken ? `Gist sync: ${store.syncStatus}` : 'Saved locally';
   }
-  const lockBtn = document.getElementById('lockHeaderBtn');
+  const lockBtn = $('lockHeaderBtn');
   if (lockBtn) lockBtn.classList.toggle('hidden', !store.state.settings.pin);
+  document.querySelectorAll('#bottomNav .tab-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === ui.tab);
+  });
 }
 
-// --- MAIN RENDER ---
+function isTypingInApp() {
+  const el = document.activeElement;
+  return Boolean(el && appView.contains(el) && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'));
+}
+
+// --- Modal System (Back-Gesture Safe + Inline Dirty Guard) ---
+function openModal(html, { dirty = false } = {}) {
+  ui.modalOpen = true;
+  ui.modalDirty = dirty;
+  ui.modalDiscardPrompt = false;
+  modalRoot.innerHTML = `<div class="modal-sheet" onclick="event.stopPropagation()">${html}</div>`;
+  modalRoot.classList.remove('hidden');
+  modalRoot.onclick = () => app.closeModal();
+  if (!history.state?.flintModal) history.pushState({ flintModal: true }, '');
+}
+
+function refreshModalDirtyBar() {
+  const bar = $('dirtyGuardBar');
+  if (bar) bar.classList.toggle('hidden', !ui.modalDiscardPrompt);
+}
+
+function forceCloseModal(fromPop = false) {
+  stopSpeaking();
+  stopActiveRecording(true);
+  ui.outingPlaying = false;
+  ui.modalOpen = false;
+  ui.modalDirty = false;
+  ui.modalDiscardPrompt = false;
+  modalRoot.classList.add('hidden');
+  modalRoot.innerHTML = '';
+  if (!fromPop && history.state?.flintModal) history.back();
+}
+
+function showMicErrorModal(info) {
+  openModal(`
+    <div class="col gap-3">
+      <div class="row-between">
+        <div class="row gap-2 fw-bold text-base text-danger">${IC.alert}<span>${esc(info.title)}</span></div>
+        <button onclick="app.closeModal(true)" class="icon-btn press">${IC.x}</button>
+      </div>
+      <div class="text-xs text-muted">Browser code: <span class="fw-semi">${esc(info.code)}</span></div>
+      <div class="col gap-2">
+        ${(info.steps || []).map((s, i) => `<div class="card-soft text-sm"><b>${i + 1}.</b> ${esc(s)}</div>`).join('')}
+      </div>
+      <div class="text-xs text-muted">Tip: You can also tap the microphone icon on your phone keyboard to dictate directly into the text box.</div>
+      <button onclick="app.closeModal(true)" class="btn btn-primary w-full press">Got It</button>
+    </div>
+  `);
+}
+
+function stopActiveRecording(cancel = false) {
+  if (!ui.recCtrl) return;
+  const ctrl = ui.recCtrl;
+  ui.recCtrl = null;
+  ui.recTarget = null;
+  ui.recSeconds = 0;
+  ui.recWarn = false;
+  if (cancel) ctrl.cancel();
+}
+
+// --- Scenario Pickers ---
+function getActiveCrutch() {
+  const entries = Object.entries(store.state.profile.crutches || {}).sort((a, b) => b[1] - a[1]);
+  const top = entries[0];
+  return top && top[1] > 0 ? top[0] : 'Over-explaining';
+}
+
+function getWeakestMuscle() {
+  const m = store.state.profile.witMuscles || {};
+  const sorted = [...WIT_MUSCLES].sort((a, b) => (m[a.id] || 0) - (m[b.id] || 0));
+  return sorted[0] || WIT_MUSCLES[0];
+}
+
+function buildDropInScenario() {
+  const bankPool = [
+    ...store.getActive('stories').filter((s) => !s.retired).map((s) => ({
+      col: 'stories',
+      title: s.title,
+      trigger: s.trigger || `Someone brings up a topic related to "${s.title}"`,
+      hint: s.compression?.oneLiner || s.hook || ''
+    })),
+    ...store.getActive('pitches').map((p) => ({
+      col: 'pitches',
+      title: p.title,
+      trigger: p.trigger || `Someone mentions something related to "${p.title}"`,
+      hint: p.dropInAngle || p.hook || ''
+    }))
+  ];
+  if (!bankPool.length) {
+    const fb = BANTER_SCENARIOS.dropInFallback;
+    return fb[Math.floor(Math.random() * fb.length)];
+  }
+  const pick = bankPool[Math.floor(Math.random() * bankPool.length)];
+  return {
+    category: 'The Drop-In',
+    setup: `Small talk cue: ${pick.trigger}. Bridge naturally in 1–2 sentences into your banked ${pick.col === 'stories' ? 'story' : 'note'}: "${pick.title}".`,
+    targetTitle: pick.title,
+    targetHint: pick.hint
+  };
+}
+
+function pickSnapScenario(category = ui.snapCategory) {
+  if (category === 'The Drop-In') return buildDropInScenario();
+  if (category === 'My Froze Moments') {
+    const list = store.getActive('staircase');
+    if (!list.length) {
+      return {
+        category: 'My Froze Moments',
+        empty: true,
+        setup: 'No saved "I Froze Here" moments yet. Tap "I Froze Here" on Today whenever a real-life moment catches you flat-footed.'
+      };
+    }
+    const pick = list[Math.floor(Math.random() * list.length)];
+    return { category: 'My Froze Moments', setup: pick.setup, id: pick.id, bestLine: pick.bestLine };
+  }
+
+  const cached = (store.state.cachedScenarios || []).filter((s) => category === 'All' || s.category === category);
+  if (cached.length && Math.random() < 0.45) {
+    const pick = cached[0];
+    store.state.cachedScenarios = (store.state.cachedScenarios || []).filter((s) => s !== pick);
+    store.save({ skipSync: true, background: true });
+    return pick;
+  }
+
+  let pool = BANTER_SCENARIOS.snap.filter((s) => category === 'All' || s.category === category);
+  if (category === 'All' && (store.getActive('stories').length || store.getActive('pitches').length) && Math.random() < 0.22) {
+    return buildDropInScenario();
+  }
+  if (!pool.length) pool = BANTER_SCENARIOS.snap;
+  const filtered = pool.filter((s) => s.setup !== ui.currentScenario?.setup);
+  const src = filtered.length ? filtered : pool;
+  return src[Math.floor(Math.random() * src.length)];
+}
+
+function pickRallyScenario() {
+  const pool = BANTER_SCENARIOS.rally.filter((s) => s.setup !== ui.rallyScenario?.setup);
+  const src = pool.length ? pool : BANTER_SCENARIOS.rally;
+  return src[Math.floor(Math.random() * src.length)];
+}
+
+function getDueWarmUpCards() {
+  const now = Date.now();
+  const stories = store.getActive('stories').filter((s) => !s.retired && (s.sr?.due || 0) <= now).map((item) => ({ col: 'stories', item }));
+  const notes = store.getActive('pitches').filter((p) => (p.sr?.due || 0) <= now).map((item) => ({ col: 'pitches', item }));
+  return [...stories, ...notes].sort((a, b) => (a.item.sr?.due || 0) - (b.item.sr?.due || 0)).slice(0, 5);
+}
+
+// --- RENDERERS ---
+
 function render() {
   updateHeaderChrome();
-  document.querySelectorAll('.tab-btn').forEach((btn) => {
-    const active = btn.dataset.tab === ui.tab;
-    btn.classList.toggle('text-ink', active);
-    btn.classList.toggle('text-muted', !active);
-  });
-  const view = document.getElementById('appView');
-  if (ui.tab === 'today') view.innerHTML = renderToday();
-  else if (ui.tab === 'bank') view.innerHTML = renderBank();
-  else if (ui.tab === 'spar') view.innerHTML = renderSpar();
+  if (ui.tab === 'today') appView.innerHTML = renderToday();
+  else if (ui.tab === 'bank') appView.innerHTML = renderBank();
+  else appView.innerHTML = renderSpar();
+
+  const ta = $('captureInput');
+  if (ta) autoGrow(ta);
 }
 
-// --- 1. TODAY TAB ---
 function renderToday() {
-  const dueCount = Math.min(5, [
-    ...store.getActive('stories').filter((s) => !s.retired),
-    ...store.getActive('pitches')
-  ].filter((i) => !i.sr || i.sr.due <= Date.now()).length);
-
+  const due = getDueWarmUpCards();
+  const recaps = store.getActive('journal').slice(0, 5);
+  const noKey = !store.state.settings.apiKey;
+  const showRestore = store.isEmptyBank() && !store.state.dismissedRestoreBanner;
   const momentum = store.getWeeklyMomentum();
-  const recentJournal = store.getActive('journal').slice(0, 4);
-  const blurCls = store.state.settings.blurJournal ? 'blur-privacy' : '';
-  const pendingQueue = (store.state.aiQueue || []).length;
-  const draft = sessionStorage.getItem('flint_capture_draft') || '';
-  const promptPlaceholder = ui.captureMode === 'journal'
-    ? RECAP_PROMPTS[new Date().getDate() % RECAP_PROMPTS.length]
-    : ui.captureMode === 'stories'
-    ? 'Voice-dump a raw story—Flint structures hook, beats & trigger automatically...'
-    : ui.captureMode === 'pitches'
-    ? 'Podcast, book, or course takeaways (mention source if helpful)...'
-    : 'Name — life thread (e.g. Dave — renovating his kitchen)';
+  const spark = store.getMemorySpark();
+  const isSunday = new Date().getDay() === 0;
+  const isRec = ui.recTarget === 'capture';
 
-  const outing = store.state.activeOuting;
-  const showDebrief = outing && (Date.now() - outing.startedAt > 3 * 3600 * 1000);
-  const isRecording = ui.recordingFor === 'capture';
+  const modePills = [
+    ['journal', 'Smart'],
+    ['stories', 'Story'],
+    ['pitches', 'Note'],
+    ['people', 'Person']
+  ];
+  const placeholders = {
+    journal: RECAP_PROMPTS[ui.capturePromptIdx % RECAP_PROMPTS.length],
+    stories: 'Drop a quick story (rough beats are fine—Flint keeps your voice)...',
+    pitches: 'Podcast, book, or article takeaway you want to remember...',
+    people: 'Name + context or open thread (e.g., Dave — renovating kitchen)...'
+  };
+
+  let pulseHtml = '';
+  if (isSunday || !spark) {
+    pulseHtml = `
+      <div onclick="app.openWeeklyDigest()" class="card card-tap row-between gap-2 press">
+        <div class="flex-1">
+          <div class="row gap-1 text-sm fw-bold"><span>Weekly Digest</span><span class="text-muted fw-semi text-xs tnum">· ${momentum}/7 days</span></div>
+          <div class="text-xs text-muted mt-1">Synthesize your last 7 days of recaps &amp; learnings</div>
+        </div>
+        <span class="text-xs fw-bold text-accent shrink-0">Open →</span>
+      </div>`;
+  } else {
+    const it = spark.item;
+    const snippet = it.compression?.oneLiner || it.hook || it.body || it.beats || '';
+    pulseHtml = `
+      <div class="card col gap-2">
+        <div class="row-between gap-2">
+          <div class="row gap-1 section-kicker text-accent">${IC.spark}<span>Memory Spark · ${esc(fmtDate(it.createdAt))}</span></div>
+          <button onclick="app.openWeeklyDigest()" class="text-xs fw-semi text-muted press">Weekly Digest (${momentum}/7) →</button>
+        </div>
+        <div onclick="app.openDetail('${spark.col}','${it.id}')" class="card-tap">
+          <div class="fw-bold text-sm">${esc(it.title || 'Recap')}</div>
+          <div class="text-prose clamp-2 mt-1">${esc(snippet)}</div>
+        </div>
+      </div>`;
+  }
 
   return `
-    <div class="space-y-4">
-      ${store.isEmptyBank() ? `
-        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-2">
-          <div class="text-xs text-amber-950"><strong>New device?</strong> Restore your archive in 1 tap.</div>
-          <button onclick="app.openSettings()" class="bg-ink text-white text-[11px] font-semibold px-3 py-1.5 rounded-xl shrink-0 press">Restore</button>
-        </div>
-      ` : ''}
+    <div class="col gap-3">
+      ${noKey ? `
+        <div class="card-accent row-between gap-2 text-xs">
+          <span><b>Connect Gemini</b> to unlock voice transcription, smart sorting &amp; Spar coaching.</span>
+          <button onclick="app.openSettings()" class="btn btn-primary btn-xs shrink-0 press">Add Key</button>
+        </div>` : ''}
 
-      ${showDebrief ? `
-        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-center justify-between gap-2">
-          <div>
-            <div class="text-xs font-bold text-emerald-950">Back from your outing?</div>
-            <div class="text-[11px] text-emerald-800">Mark which stories landed or log a staircase-wit moment.</div>
+      ${showRestore ? `
+        <div class="card-warn row-between gap-2 text-xs">
+          <span><b>New device?</b> Restore your archive via Gist or JSON.</span>
+          <div class="row gap-1 shrink-0">
+            <button onclick="app.openSettings()" class="btn btn-primary btn-xs press">Restore</button>
+            <button onclick="app.dismissRestore()" class="icon-btn press" style="width:28px;height:28px" aria-label="Dismiss">${IC.x}</button>
           </div>
-          <button onclick="app.openDebrief()" class="bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-xl shrink-0 press">Debrief</button>
-        </div>
-      ` : ''}
+        </div>` : ''}
 
-      <!-- UNIVERSAL SMART CAPTURE -->
-      <section class="bg-surface border border-borderWarm rounded-2xl p-4 shadow-sm">
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-xs font-semibold uppercase tracking-wider text-muted">Capture</span>
-          <div class="flex gap-1">
-            ${['journal', 'stories', 'pitches', 'people'].map((m) => `
-              <button onclick="app.setCaptureMode('${m}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold press ${ui.captureMode === m ? 'bg-ink text-white' : 'bg-stone-100 text-muted'}">
-                ${m === 'journal' ? 'Recap' : m === 'stories' ? 'Story' : m === 'pitches' ? 'Note' : 'Person'}
-              </button>
+      <!-- SMART DUMP CAPTURE -->
+      <div class="card col gap-2">
+        <div class="row-between gap-2">
+          <span class="section-kicker">Capture</span>
+          <div class="row gap-1">
+            ${modePills.map(([id, lbl]) => `
+              <button onclick="app.setCaptureMode('${id}')" class="pill ${ui.captureMode === id ? 'active' : ''} press">${lbl}</button>
             `).join('')}
           </div>
         </div>
-        <textarea id="captureInput" rows="3" oninput="sessionStorage.setItem('flint_capture_draft', this.value)"
-          placeholder="${esc(promptPlaceholder)}"
-          class="w-full text-sm bg-canvas border border-borderWarm rounded-xl p-3 focus:outline-none focus:border-accent resize-none">${esc(draft)}</textarea>
 
-        <div class="flex items-center justify-between gap-2 mt-2.5">
-          ${isRecording ? `
-            <div class="flex items-center gap-2">
-              <button onclick="app.stopCaptureVoice()" class="px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold mic-live press">⏹ Stop &amp; Save</button>
-              <button onclick="app.cancelVoice()" class="px-3 py-2 rounded-xl bg-stone-100 text-muted text-xs font-semibold press">Cancel</button>
-            </div>
-          ` : `
-            <div class="flex items-center gap-1.5">
-              <button onclick="app.startCaptureVoice()" class="px-3 py-2 rounded-xl bg-stone-100 text-ink text-xs font-semibold press">🎙️ Voice</button>
-              <button onclick="app.logStaircaseWit()" class="px-2.5 py-2 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-semibold press">I Froze Here</button>
-            </div>
-          `}
-          <button onclick="app.submitCapture()" class="bg-ink text-white text-xs font-semibold px-4 py-2 rounded-xl press">Save</button>
-        </div>
-        ${pendingQueue ? `<p class="text-[11px] text-amber-700 mt-2">⏳ ${pendingQueue} item(s) queued for AI polish once online.</p>` : ''}
-      </section>
+        <textarea id="captureInput" rows="3"
+          placeholder="${esc(placeholders[ui.captureMode])}"
+          oninput="app.onCaptureInput(this)"
+          class="field-area">${esc(ui.captureDraft)}</textarea>
 
-      <!-- QUICK LAUNCHERS -->
-      <div class="grid grid-cols-2 gap-3">
-        <button onclick="app.openWarmup()" class="bg-surface border border-borderWarm rounded-2xl p-4 text-left shadow-sm press">
-          <div class="text-xs font-semibold text-accent mb-1">3-Min Warm-Up</div>
-          <div class="text-sm font-bold">${dueCount} card${dueCount === 1 ? '' : 's'} ready</div>
-          <div class="text-[11px] text-muted mt-0.5">Capped at 5 · No guilt</div>
+        ${isRec ? `
+          <div class="card-danger row gap-2" style="padding:10px 12px">
+            <button onclick="app.toggleCaptureMic()" class="btn btn-danger btn-sm mic-live press">${IC.stop}<span>Stop &amp; Save</span></button>
+            <div class="meter-track"><div id="capMeter" class="meter-fill"></div></div>
+            <span id="capTimer" class="text-xs fw-bold tnum ${ui.recWarn ? 'text-danger' : ''}">${fmtSecs(ui.recSeconds)}</span>
+            <button onclick="app.cancelCaptureMic()" class="icon-btn press" style="width:30px;height:30px" aria-label="Cancel">${IC.x}</button>
+          </div>` : `
+          <div class="row-between gap-2">
+            <div class="row gap-1">
+              <button onclick="app.toggleCaptureMic()" class="btn btn-soft btn-sm press">${IC.mic}<span>Voice</span></button>
+              <button onclick="app.openFrozePrompt()" class="btn btn-warn-soft btn-sm press">I Froze Here</button>
+            </div>
+            <button onclick="app.saveCapture()" class="btn btn-primary btn-sm press">Save</button>
+          </div>`}
+      </div>
+
+      <!-- TWO CORE LAUNCHERS -->
+      <div class="grid-2 gap-2">
+        <button onclick="app.openWarmUp()" class="card card-tap col gap-1 press" style="text-align:left">
+          <span class="text-xs fw-bold text-accent">3-Min Warm-Up</span>
+          <span class="fw-bold text-base tnum">${due.length} card${due.length === 1 ? '' : 's'} ready</span>
+          <span class="text-xs text-muted">Capped at 5 · Voice or silent</span>
         </button>
-        <button onclick="app.openHeadingOut()" class="bg-surface border border-borderWarm rounded-2xl p-4 text-left shadow-sm press">
-          <div class="text-xs font-semibold text-emerald-700 mb-1">Heading Out</div>
-          <div class="text-sm font-bold">Pocket Deck</div>
-          <div class="text-[11px] text-muted mt-0.5">Venue + Audio brief</div>
+        <button onclick="app.openHeadingOut()" class="card card-tap col gap-1 press" style="text-align:left">
+          <span class="text-xs fw-bold text-ok">Heading Out</span>
+          <span class="fw-bold text-base">Pocket Deck</span>
+          <span class="text-xs text-muted">Catch-me-up · Threads · Brief</span>
         </button>
       </div>
 
-      <!-- MOMENTUM + WEEKLY DIGEST -->
-      <button onclick="app.openWeeklyDigest()" class="w-full bg-surface border border-borderWarm rounded-2xl px-4 py-3 flex items-center justify-between text-left shadow-sm press">
-        <div>
-          <div class="text-xs font-bold text-ink">Weekly Digest · ${momentum}/7 days active</div>
-          <div class="text-[11px] text-muted">Synthesize your last 7 days of recaps &amp; learnings</div>
-        </div>
-        <span class="text-xs font-semibold text-accent">Open →</span>
-      </button>
+      <!-- SINGLE PULSE SLOT -->
+      ${pulseHtml}
 
       <!-- RECENT RECAPS -->
-      <section class="space-y-2.5">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted">Recent Recaps</h3>
-        ${recentJournal.length ? recentJournal.map((j) => `
-          <div onclick="app.openDetail('journal', '${j.id}')" class="bg-surface border border-borderWarm rounded-2xl p-3.5 shadow-sm cursor-pointer">
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-sm font-semibold">${esc(j.title || 'Daily Recap')}</span>
-              <span class="text-[11px] text-muted">${fmtDate(j.createdAt)}</span>
-            </div>
-            <p class="text-xs text-stone-700 leading-relaxed line-clamp-3 ${blurCls}">${esc(j.body)}</p>
-            ${j.aiStatus === 'pending' ? `<p class="text-[11px] text-amber-600 mt-2 animate-pulse">✨ Polishing &amp; scanning...</p>` : ''}
-            ${j.aiStatus === 'error' ? `<button onclick="event.stopPropagation(); app.retryPolish('journal', '${j.id}')" class="text-[11px] text-red-600 font-semibold mt-2 underline">Retry AI Polish</button>` : ''}
-            ${(j.extractions || []).length ? `
-              <div class="flex flex-wrap gap-1.5 mt-2.5 pt-2 border-t border-borderWarm" onclick="event.stopPropagation()">
-                ${j.extractions.map((ex, idx) => `
-                  <button onclick="app.applyExtraction('${j.id}', ${idx})" class="text-[11px] bg-amber-50 text-amber-900 border border-amber-200 px-2.5 py-1 rounded-lg font-medium press">+ ${esc(ex.label)}</button>
-                `).join('')}
-              </div>
-            ` : ''}
-          </div>
-        `).join('') : `<p class="text-xs text-muted text-center py-6">Drop your first daily recap above to start your journal.</p>`}
-      </section>
-    </div>
-  `;
+      <div class="col gap-2">
+        <div class="row-between">
+          <span class="section-kicker">Recent Recaps</span>
+          ${recaps.length ? `<button onclick="app.setBankTab('journal');app.switchTab('bank')" class="text-xs fw-semi text-muted press">View all →</button>` : ''}
+        </div>
+        ${!recaps.length ? `<div class="empty-state">Drop your first voice or text dump above to start your journal.</div>` : recaps.map(renderRecapCard).join('')}
+      </div>
+    </div>`;
 }
 
-// --- 2. BANK TAB ---
-function renderBank() {
-  const subs = [
-    { id: 'stories', label: 'Stories' },
-    { id: 'pitches', label: 'Notes' },
-    { id: 'people', label: 'People' },
-    { id: 'journal', label: 'Journal' },
-    { id: 'vault', label: 'Quips' }
-  ];
-
-  let items = store.getActive(ui.bankSub);
-  const allTags = Array.from(new Set(items.flatMap((i) => i.tags || []))).slice(0, 10);
-  if (ui.activeTag) items = items.filter((i) => (i.tags || []).includes(ui.activeTag));
-  const blurCls = ui.bankSub === 'journal' && store.state.settings.blurJournal ? 'blur-privacy' : '';
-
+function renderRecapCard(j) {
+  const blur = store.state.settings.blurJournal ? 'blur-privacy' : '';
+  const exts = (j.extractions || []).filter((e) => !e.promoted);
   return `
-    <div class="space-y-3">
-      <div class="flex gap-1 bg-stone-200/70 p-1 rounded-xl overflow-x-auto no-scrollbar">
-        ${subs.map((s) => `
-          <button onclick="app.setBankSub('${s.id}')" class="flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold shrink-0 press ${ui.bankSub === s.id ? 'bg-surface text-ink shadow-sm' : 'text-muted'}">${s.label}</button>
-        `).join('')}
+    <div class="card col gap-2" data-id="${j.id}">
+      <div onclick="app.openDetail('journal','${j.id}')" class="card-tap col gap-1">
+        <div class="row-between gap-2">
+          <span class="fw-bold text-sm truncate">${esc(j.title || 'Daily Recap')}</span>
+          <span class="text-xs text-muted shrink-0">${esc(fmtDate(j.createdAt))}</span>
+        </div>
+        ${j.aiStatus === 'pending' ? `<div class="text-xs text-accent animate-pulse">Polishing &amp; scanning threads...</div>` : ''}
+        ${j.aiStatus === 'failed' ? `
+          <div class="row-between gap-2 card-warn text-xs" style="padding:7px 10px" onclick="event.stopPropagation()">
+            <span>Saved locally — AI polish paused</span>
+            <button onclick="app.retryAI('journal','${j.id}')" class="btn btn-primary btn-xs press">${IC.refresh}<span>Retry</span></button>
+          </div>` : ''}
+        <div class="text-prose clamp-3 ${blur}">${esc(j.body || '')}</div>
       </div>
 
-      ${allTags.length ? `
-        <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-          <button onclick="app.setTag(null)" class="px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 ${!ui.activeTag ? 'bg-ink text-white' : 'bg-surface border border-borderWarm text-muted'}">All</button>
-          ${allTags.map((t) => `
-            <button onclick="app.setTag('${esc(t)}')" class="px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 ${ui.activeTag === t ? 'bg-ink text-white' : 'bg-surface border border-borderWarm text-muted'}">#${esc(t)}</button>
+      ${j.whisper ? `
+        <button onclick="app.openDetail('${j.whisper.col}','${j.whisper.id}')" class="source-chip press" style="align-self:flex-start">
+          ${IC.spark}<span class="truncate">${esc(j.whisper.text)}</span>
+        </button>` : ''}
+
+      ${exts.length ? `
+        <div class="row-wrap gap-1 pt-2 sep">
+          ${exts.map((e, idx) => {
+            const origIdx = j.extractions.indexOf(e);
+            const lbl = e.type === 'story' ? '+ Story' : e.type === 'pitch' ? '+ Note' : '+ Quip';
+            return `<button onclick="app.promoteExtraction('${j.id}',${origIdx})" class="btn btn-ok-soft btn-xs press">${lbl}: ${esc((e.title || e.text || '').slice(0, 26))}</button>`;
+          }).join('')}
+        </div>` : ''}
+
+      ${(j.tags || []).length ? `<div class="row-wrap gap-1">${j.tags.map((t) => `<span class="tag">#${esc(t)}</span>`).join('')}</div>` : ''}
+    </div>`;
+}
+
+function renderBank() {
+  const tabs = [
+    ['stories', 'Stories'],
+    ['pitches', 'Notes'],
+    ['people', 'People'],
+    ['journal', 'Journal'],
+    ['vault', 'Quips']
+  ];
+  const sortList = (items) => {
+    const copy = [...items];
+    if (ui.bankSort === 'oldest') return copy.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    if (ui.bankSort === 'due') return copy.sort((a, b) => (a.sr?.due || 9e15) - (b.sr?.due || 9e15));
+    return copy.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  };
+
+  let controlsHtml = '';
+  let listHtml = '';
+
+  if (ui.bankTab === 'stories') {
+    const all = store.getActive('stories');
+    const filtered = sortList(all.filter((s) => (ui.storyFilter === 'retired' ? s.retired : !s.retired)));
+    controlsHtml = `
+      <div class="row-between gap-2">
+        <div class="row gap-1">
+          <button onclick="app.setStoryFilter('active')" class="pill ${ui.storyFilter === 'active' ? 'active' : ''} press">Active (${all.filter((s) => !s.retired).length})</button>
+          <button onclick="app.setStoryFilter('retired')" class="pill ${ui.storyFilter === 'retired' ? 'active' : ''} press">Hall of Fame (${all.filter((s) => s.retired).length})</button>
+        </div>
+        <div class="row gap-1">
+          <select onchange="app.setBankSort(this.value)" class="field-select" style="width:auto">
+            <option value="newest" ${ui.bankSort === 'newest' ? 'selected' : ''}>Newest</option>
+            <option value="oldest" ${ui.bankSort === 'oldest' ? 'selected' : ''}>Oldest</option>
+            <option value="due" ${ui.bankSort === 'due' ? 'selected' : ''}>Due</option>
+          </select>
+          <button onclick="app.openAddModal('stories')" class="btn btn-primary btn-sm press">${IC.plus}<span>Add</span></button>
+        </div>
+      </div>`;
+    listHtml = !filtered.length
+      ? `<div class="empty-state">${ui.storyFilter === 'retired' ? 'No retired Hall of Fame stories yet.' : 'No stories saved yet. Tap Add or capture from Today.'}</div>`
+      : filtered.map((s) => {
+          const mode = ui.storyComp[s.id] || 'tight';
+          const text = mode === 'oneLiner'
+            ? (s.compression?.oneLiner || s.punchline || s.hook || s.beats)
+            : mode === 'full'
+              ? (s.compression?.full || s.beats || s.hook)
+              : (s.compression?.tight || s.hook || s.beats);
+          const isDue = (s.sr?.due || 0) <= Date.now();
+          return `
+            <div class="card col gap-2" data-id="${s.id}">
+              <div onclick="app.openDetail('stories','${s.id}')" class="card-tap">
+                <div class="row-between gap-2">
+                  <span class="fw-bold text-sm truncate">${esc(s.title)}</span>
+                  <span class="text-xs text-muted shrink-0">${esc(fmtDate(s.createdAt))}</span>
+                </div>
+                ${s.aiStatus === 'pending' ? `<div class="text-xs text-accent animate-pulse mt-1">Polishing story beats...</div>` : ''}
+                ${s.aiStatus === 'failed' ? `<button onclick="event.stopPropagation();app.retryAI('stories','${s.id}')" class="btn btn-warn-soft btn-xs mt-1 press">${IC.refresh}<span>Retry AI</span></button>` : ''}
+                <div class="text-prose mt-1 ${mode === 'full' ? '' : 'clamp-3'}">${esc(text || '')}</div>
+              </div>
+              <div class="row-between gap-2 pt-2 sep">
+                <div class="row gap-1">
+                  ${[['full', 'Full'], ['tight', '20s'], ['oneLiner', '1-Liner']].map(([m, l]) => `
+                    <button onclick="app.setStoryComp('${s.id}','${m}')" class="pill ${mode === m ? 'active' : ''} press" style="min-height:26px;font-size:11px;padding:0 9px">${l}</button>
+                  `).join('')}
+                </div>
+                <div class="row gap-1">
+                  ${isDue && !s.retired ? `<span class="badge">Due</span>` : ''}
+                  <button onclick="app.copyStoryLine('${s.id}')" class="btn btn-soft btn-xs press">${IC.copy}</button>
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+  } else if (ui.bankTab === 'pitches') {
+    const items = sortList(store.getActive('pitches'));
+    controlsHtml = `
+      <div class="row-between gap-2">
+        <select onchange="app.setBankSort(this.value)" class="field-select" style="width:auto">
+          <option value="newest" ${ui.bankSort === 'newest' ? 'selected' : ''}>Newest</option>
+          <option value="oldest" ${ui.bankSort === 'oldest' ? 'selected' : ''}>Oldest</option>
+          <option value="due" ${ui.bankSort === 'due' ? 'selected' : ''}>Due</option>
+        </select>
+        <button onclick="app.openAddModal('pitches')" class="btn btn-primary btn-sm press">${IC.plus}<span>Add Note</span></button>
+      </div>`;
+    listHtml = !items.length
+      ? `<div class="empty-state">Save podcast, book, or article takeaways here so you actually remember them.</div>`
+      : items.map((p) => `
+          <div onclick="app.openDetail('pitches','${p.id}')" class="card card-tap col gap-1 press" data-id="${p.id}">
+            <div class="row-between gap-2">
+              <span class="fw-bold text-sm truncate">${esc(p.title)}</span>
+              <span class="text-xs text-muted shrink-0">${esc(fmtDate(p.createdAt))}</span>
+            </div>
+            ${p.source ? `<div class="text-xs text-accent fw-semi">${esc(p.source)}</div>` : ''}
+            ${p.aiStatus === 'pending' ? `<div class="text-xs text-accent animate-pulse">Structuring takeaways...</div>` : ''}
+            ${p.aiStatus === 'failed' ? `<button onclick="event.stopPropagation();app.retryAI('pitches','${p.id}')" class="btn btn-warn-soft btn-xs mt-1 press">${IC.refresh}<span>Retry AI</span></button>` : ''}
+            <div class="text-prose clamp-2">${esc(p.hook || (p.takeaways || [])[0] || '')}</div>
+            ${p.dropInAngle ? `<div class="text-xs text-muted mt-1"><b>Drop-in:</b> ${esc(p.dropInAngle)}</div>` : ''}
+            ${(p.tags || []).length ? `<div class="row-wrap gap-1 mt-1">${p.tags.map((t) => `<span class="tag">#${esc(t)}</span>`).join('')}</div>` : ''}
+          </div>`).join('');
+  } else if (ui.bankTab === 'people') {
+    const items = sortList(store.getActive('people'));
+    controlsHtml = `
+      <div class="row-between gap-2">
+        <span class="text-xs text-muted">${items.length} ${items.length === 1 ? 'person' : 'people'}</span>
+        <button onclick="app.openAddModal('people')" class="btn btn-primary btn-sm press">${IC.plus}<span>Add Person</span></button>
+      </div>`;
+    listHtml = !items.length
+      ? `<div class="empty-state">Mention someone in a recap or tap Add Person to track open threads.</div>`
+      : items.map((p) => {
+          const openThreads = (p.threads || []).filter((t) => !t.resolved);
+          return `
+            <div class="card col gap-2" data-id="${p.id}">
+              <div onclick="app.openDetail('people','${p.id}')" class="card-tap row-between gap-2">
+                <div>
+                  <div class="fw-bold text-sm">${esc(p.name)}</div>
+                  ${p.context ? `<div class="text-xs text-muted">${esc(p.context)}</div>` : ''}
+                </div>
+                <span class="tag tnum">${openThreads.length} open</span>
+              </div>
+              ${openThreads.slice(0, 2).map((t) => `
+                <div class="thread-row">
+                  <button onclick="app.toggleThread('${p.id}','${t.id}')" class="thread-check press" aria-label="Resolve thread"></button>
+                  <div class="flex-1 text-sm">${esc(t.text)} <span class="text-xs text-muted">· ${esc(t.date)}</span></div>
+                </div>`).join('')}
+            </div>`;
+        }).join('');
+  } else if (ui.bankTab === 'journal') {
+    const months = store.getJournalMonths();
+    if (ui.journalMonth !== 'all' && !months.includes(ui.journalMonth)) ui.journalMonth = 'all';
+    const all = sortList(store.getActive('journal'));
+    const items = ui.journalMonth === 'all' ? all : all.filter((j) => localMonthKey(j.createdAt) === ui.journalMonth);
+    const snapMonth = ui.journalMonth !== 'all' ? ui.journalMonth : (months[0] || localMonthKey());
+    controlsHtml = `
+      <div class="col gap-2">
+        <div class="scroll-x">
+          <button onclick="app.setJournalMonth('all')" class="pill ${ui.journalMonth === 'all' ? 'active' : ''} press">All (${all.length})</button>
+          ${months.map((m) => `
+            <button onclick="app.setJournalMonth('${m}')" class="pill ${ui.journalMonth === m ? 'active' : ''} press">${esc(fmtMonthLabel(m))}</button>
           `).join('')}
         </div>
-      ` : ''}
-
-      <div class="space-y-2.5">
-        ${items.length ? items.map((item) => renderBankCard(ui.bankSub, item, blurCls)).join('') : `
-          <div class="text-center py-10 text-xs text-muted">Nothing here yet. Capture one from Today.</div>
-        `}
-      </div>
-    </div>
-  `;
-}
-
-function renderBankCard(col, item, blurCls = '') {
-  const tagsHtml = (item.tags || []).map((t) => `<span class="text-[10px] bg-stone-100 text-muted px-2 py-0.5 rounded-full">#${esc(t)}</span>`).join('');
-  const statusHtml = item.aiStatus === 'pending'
-    ? `<span class="text-[10px] text-amber-600 animate-pulse">✨ Polishing...</span>`
-    : item.aiStatus === 'error'
-    ? `<button onclick="event.stopPropagation(); app.retryPolish('${col}', '${item.id}')" class="text-[10px] text-red-600 font-semibold underline">Retry AI</button>`
-    : '';
-
-  if (col === 'stories') {
-    return `
-      <article onclick="app.openDetail('stories', '${item.id}')" class="bg-surface border border-borderWarm rounded-2xl p-4 shadow-sm cursor-pointer press">
-        <div class="flex items-start justify-between gap-2">
-          <h4 class="font-bold text-sm">${esc(item.title)} ${item.retired ? '<span class="text-[10px] bg-stone-100 text-muted px-1.5 py-0.5 rounded ml-1">Hall of Fame</span>' : ''}</h4>
-          ${statusHtml}
+        <div class="row-between gap-2">
+          <button onclick="app.openMonthlySnapshot('${snapMonth}')" class="btn btn-soft btn-sm press">${IC.spark}<span>${esc(fmtMonthLabel(snapMonth))} Snapshot</span></button>
+          <button onclick="app.setCaptureMode('journal');app.switchTab('today')" class="btn btn-primary btn-sm press">${IC.plus}<span>New Recap</span></button>
         </div>
-        ${item.trigger ? `<p class="text-[11px] text-accent font-medium mt-0.5">Cue: ${esc(item.trigger)}</p>` : ''}
-        <p class="text-xs text-stone-700 mt-1.5 line-clamp-2">${esc(item.hook || item.beats)}</p>
-        ${item.whisper ? `<p class="text-[11px] text-amber-800 bg-amber-50 rounded-lg px-2.5 py-1.5 mt-2">💡 ${esc(item.whisper)}</p>` : ''}
-        <div class="flex items-center justify-between mt-2.5 pt-2 border-t border-borderWarm">
-          <div class="flex flex-wrap gap-1">${tagsHtml}</div>
-          <span class="text-[11px] text-muted">Told to ${(item.toldTo || []).length}</span>
-        </div>
-      </article>
-    `;
-  }
-
-  if (col === 'pitches') {
-    return `
-      <article onclick="app.openDetail('pitches', '${item.id}')" class="bg-surface border border-borderWarm rounded-2xl p-4 shadow-sm cursor-pointer press">
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <h4 class="font-bold text-sm">${esc(item.title)}</h4>
-            ${item.source ? `<p class="text-[11px] text-muted">${esc(item.source)}</p>` : ''}
-          </div>
-          ${statusHtml}
-        </div>
-        ${item.hook ? `<p class="text-xs text-stone-700 mt-1.5 line-clamp-2">${esc(item.hook)}</p>` : ''}
-        <div class="flex items-center justify-between mt-2.5 pt-2 border-t border-borderWarm">
-          <div class="flex flex-wrap gap-1">${tagsHtml}</div>
-          <span class="text-[10px] text-muted">${(item.takeaways || []).length} takeaways</span>
-        </div>
-      </article>
-    `;
-  }
-
-  if (col === 'people') {
-    const fresh = store.getActive('stories').filter((s) => !s.retired && !(s.toldTo || []).some((n) => n.toLowerCase() === item.name.toLowerCase())).length;
-    return `
-      <article onclick="app.openDetail('people', '${item.id}')" class="bg-surface border border-borderWarm rounded-2xl p-4 shadow-sm cursor-pointer press">
-        <div class="flex items-center justify-between">
-          <h4 class="font-bold text-sm">${esc(item.name)}</h4>
-          <span class="text-[11px] text-muted">${fresh} fresh stories</span>
-        </div>
-        ${(item.threads || []).length ? `<p class="text-xs text-stone-700 mt-1.5 line-clamp-2">• ${esc(item.threads[0])}</p>` : `<p class="text-xs text-muted mt-1">Tap to add life threads</p>`}
-      </article>
-    `;
-  }
-
-  if (col === 'vault') {
-    return `
-      <article onclick="app.openDetail('vault', '${item.id}')" class="bg-surface border border-borderWarm rounded-2xl p-4 shadow-sm cursor-pointer press">
-        <p class="text-sm font-medium">"${esc(item.text)}"</p>
-        <div class="flex items-center justify-between mt-2 text-[10px] text-muted">
-          <span>${esc(item.style || 'Deadpan')}</span>
-          <span>${fmtDate(item.createdAt)}</span>
-        </div>
-      </article>
-    `;
+      </div>`;
+    listHtml = !items.length
+      ? `<div class="empty-state">No journal recaps in this timeframe yet.</div>`
+      : items.map(renderRecapCard).join('');
+  } else if (ui.bankTab === 'vault') {
+    const items = sortList(store.getActive('vault'));
+    controlsHtml = `
+      <div class="row-between gap-2">
+        <span class="text-xs text-muted">Star a quip to pin it to SOS</span>
+        <button onclick="app.openAddModal('vault')" class="btn btn-primary btn-sm press">${IC.plus}<span>Add Quip</span></button>
+      </div>`;
+    listHtml = !items.length
+      ? `<div class="empty-state">Save sharp comebacks from Spar or tap Add Quip to log one you heard.</div>`
+      : items.map((v) => `
+          <div class="card col gap-2" data-id="${v.id}">
+            <div onclick="app.openDetail('vault','${v.id}')" class="card-tap text-prose fw-semi">"${esc(v.text)}"</div>
+            <div class="row-between gap-2">
+              <div class="row gap-1">
+                <span class="tag">${esc(v.style || 'Deadpan')}</span>
+                <span class="text-xs text-muted">${esc(fmtDate(v.createdAt))}</span>
+              </div>
+              <div class="row gap-1">
+                <button onclick="app.togglePinSOS('${v.id}')" class="btn btn-xs ${v.pinnedSOS ? 'btn-warn-soft' : 'btn-soft'} press" title="Pin to SOS">
+                  ${IC.star(v.pinnedSOS)}<span>SOS</span>
+                </button>
+                <button onclick="app.copyQuip('${v.id}')" class="btn btn-soft btn-xs press">${IC.copy}</button>
+              </div>
+            </div>
+          </div>`).join('');
   }
 
   return `
-    <article onclick="app.openDetail('journal', '${item.id}')" class="bg-surface border border-borderWarm rounded-2xl p-4 shadow-sm cursor-pointer press">
-      <div class="flex items-center justify-between mb-1">
-        <h4 class="font-bold text-sm">${esc(item.title || 'Daily Recap')}</h4>
-        <span class="text-[11px] text-muted">${fmtDate(item.createdAt)}</span>
+    <div class="col gap-3">
+      <div class="seg">
+        ${tabs.map(([id, lbl]) => `
+          <button onclick="app.setBankTab('${id}')" class="seg-btn ${ui.bankTab === id ? 'active' : ''}">${lbl}</button>
+        `).join('')}
       </div>
-      <p class="text-xs text-stone-700 line-clamp-3 ${blurCls}">${esc(item.body)}</p>
-      <div class="flex flex-wrap gap-1 mt-2">${tagsHtml}</div>
-    </article>
-  `;
-}
-
-// --- 3. SPAR TAB (SNAP | RALLY | RAPID-FIRE 5 + WALK MODE + WIT MUSCLES) ---
-function pickScenario() {
-  if (ui.sparMode === 'snap' && (store.state.cachedScenarios || []).length) {
-    ui.scenario = store.state.cachedScenarios.shift();
-    store.save({ skipSync: true });
-    refillScenarioCache();
-    return;
-  }
-  const pool = BANTER_SCENARIOS[ui.sparMode] || BANTER_SCENARIOS.snap;
-  ui.scenario = pool[Math.floor(Math.random() * pool.length)];
+      ${controlsHtml}
+      <div class="col gap-2">${listHtml}</div>
+    </div>`;
 }
 
 function renderSpar() {
-  if (!ui.scenario) pickScenario();
-  const topCrutch = Object.entries(store.state.profile.crutches).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Over-explaining';
-  const constraint = CRUTCH_CONSTRAINTS[topCrutch];
-  const muscle = WIT_MUSCLES[Math.floor(Date.now() / 60000) % WIT_MUSCLES.length];
-  const muscles = store.state.profile.witMuscles;
-  const maxM = Math.max(1, ...Object.values(muscles));
-  const isRec = ui.recordingFor === 'spar';
+  if (!ui.currentScenario) ui.currentScenario = pickSnapScenario(ui.snapCategory);
+  if (!ui.rallyScenario) ui.rallyScenario = pickRallyScenario();
 
-  return `
-    <div class="space-y-4">
-      <!-- 3 DISTINCT DRILLS -->
-      <div class="grid grid-cols-3 gap-1 bg-stone-200/70 p-1 rounded-xl">
-        ${[
-          { id: 'snap', label: 'Snap 1-Shot' },
-          { id: 'rally', label: 'Live Rally' },
-          { id: 'rapid', label: 'Rapid-Fire 5' }
-        ].map((m) => `
-          <button onclick="app.setSparMode('${m.id}')" class="py-1.5 rounded-lg text-xs font-semibold press ${ui.sparMode === m.id ? 'bg-surface text-ink shadow-sm' : 'text-muted'}">${m.label}</button>
+  const persona = PARTNER_PERSONAS.find((p) => p.id === ui.personaId) || PARTNER_PERSONAS[0];
+  const crutch = getActiveCrutch();
+  const muscle = getWeakestMuscle();
+  const isRecSpar = ui.recTarget === 'spar';
+
+  let bodyHtml = '';
+
+  if (ui.sparMode === 'snap') {
+    const sc = ui.currentScenario;
+    const fb = ui.snapFeedback;
+    const vibeCls = fb?.verdict === 'good' ? 'vibe-good' : fb?.verdict === 'mid' ? 'vibe-mid' : 'vibe-retry';
+
+    bodyHtml = `
+      <div class="scroll-x">
+        ${SNAP_CATEGORIES.map((c) => `
+          <button onclick="app.setSnapCategory('${c}')" class="pill ${ui.snapCategory === c ? 'active' : ''} press">${esc(c)}</button>
         `).join('')}
       </div>
 
-      <!-- PERSONA & WALK MODE -->
-      <div class="flex items-center justify-between bg-surface border border-borderWarm rounded-2xl px-3.5 py-2.5">
-        <select onchange="app.setPersona(this.value)" class="text-xs font-semibold bg-transparent focus:outline-none">
-          ${PARTNER_PERSONAS.map((p) => `<option value="${p.id}" ${ui.personaId === p.id ? 'selected' : ''}>${p.name}</option>`).join('')}
-        </select>
-        <button onclick="app.toggleWalkMode()" class="text-xs font-semibold px-3 py-1.5 rounded-xl press ${ui.walkActive ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-ink'}">
-          ${ui.walkActive ? '🎧 Walk ON' : '🎧 Walk Mode'}
-        </button>
+      ${ui.walkMode ? `
+        <div class="card-accent col gap-2">
+          <div class="row-between">
+            <div class="row gap-1 fw-bold text-sm">${IC.headphones}<span>Walk Mode · ${esc(ui.walkState.toUpperCase())}</span></div>
+            <button onclick="app.toggleWalkMode()" class="btn btn-danger btn-xs press">Stop</button>
+          </div>
+          <div class="text-xs">Bluetooth-safe hands-free loop. Wait for the soft chime before speaking.</div>
+          <button onclick="app.walkManualTalk()" class="btn btn-primary w-full press">${IC.mic}<span>Tap to Talk Now (Fallback)</span></button>
+        </div>` : ''}
+
+      <div class="card col gap-2">
+        <div class="row-between gap-2">
+          <span class="badge">${esc(sc.category || 'Snap')} · ${esc(CRUTCH_CONSTRAINTS[crutch] || 'Keep it crisp.')}</span>
+          <button onclick="app.nextScenario()" class="text-xs fw-bold text-muted press">Next →</button>
+        </div>
+        <div class="text-base fw-semi">${esc(sc.setup)}</div>
+        ${sc.targetHint ? `<div class="text-xs text-muted">Bank cue: "${esc(sc.targetHint)}"</div>` : ''}
+        <div class="text-xs text-muted"><i>Muscle cue (${esc(muscle.id)}): ${esc(muscle.cue)}</i></div>
+
+        ${sc.empty ? '' : isRecSpar ? `
+          <div class="card-danger row gap-2" style="padding:10px 12px">
+            <button onclick="app.toggleSparMic()" class="btn btn-danger btn-sm mic-live press">${IC.stop}<span>Send Voice</span></button>
+            <div class="meter-track"><div id="sparMeter" class="meter-fill"></div></div>
+            <span id="sparTimer" class="text-xs fw-bold tnum">${fmtSecs(ui.recSeconds)}</span>
+          </div>` : `
+          <div class="row gap-1 mt-1">
+            <input id="snapInput" type="text" placeholder="${ui.snapIsSecondTake ? 'Deliver your tighter 2nd take...' : 'Fire back your line...'}"
+              onkeydown="if(event.key==='Enter')app.sendSnap()" class="field flex-1" />
+            <button onclick="app.toggleSparMic()" class="btn btn-soft press" aria-label="Record voice">${IC.mic}</button>
+            <button onclick="app.sendSnap()" class="btn btn-primary press" ${ui.snapLoading ? 'disabled' : ''}>${ui.snapLoading ? '...' : 'Send'}</button>
+          </div>`}
       </div>
 
-      ${ui.sparMode === 'rapid' ? renderRapidStage() : `
-        <section class="bg-surface border border-borderWarm rounded-2xl p-4 shadow-sm space-y-3">
-          <div class="flex items-center justify-between text-[11px]">
-            <span class="bg-amber-50 text-amber-900 px-2.5 py-0.5 rounded-full font-medium">${esc(constraint)}</span>
-            <button onclick="app.nextScenario()" class="text-muted hover:text-ink font-semibold">Next →</button>
+      ${fb ? `
+        <div class="vibe-card ${vibeCls} col gap-2">
+          <div class="row-between gap-2">
+            <span class="badge">${esc(fb.structureTag || 'Wit Rep')}</span>
+            <div class="row gap-1">
+              ${ui.selfAudioUrl ? `<button onclick="app.playSelfAudio()" class="btn btn-soft btn-xs press">${IC.play}<span>Hear Yourself</span></button>` : ''}
+              <button onclick="app.saveQuipQuick('snap')" class="btn btn-soft btn-xs press">${IC.plus}<span>Save Quip</span></button>
+            </div>
           </div>
-          <p class="text-sm font-medium leading-relaxed text-ink">${esc(ui.scenario.setup)}</p>
-          <p class="text-[11px] text-muted">Muscle cue: <em>${esc(muscle.cue)}</em></p>
+          ${fb.transcript ? `<div class="text-xs text-muted">You: "${esc(fb.transcript)}"</div>` : ''}
+          <div class="vibe-grid">
+            <div class="vibe-axis"><div class="vibe-axis-lbl">Natural</div><div class="vibe-axis-val">${esc(fb.naturalness || 'Solid')}</div></div>
+            <div class="vibe-axis"><div class="vibe-axis-lbl">Economy</div><div class="vibe-axis-val">${esc(fb.economy || 'Balanced')}</div></div>
+            <div class="vibe-axis"><div class="vibe-axis-lbl">Vibe</div><div class="vibe-axis-val">${esc(fb.calibration || 'Spot On')}</div></div>
+          </div>
+          <div class="text-sm">${esc(fb.coachNote || '')}</div>
+          ${fb.deliveryNote ? `<div class="text-xs text-accent"><b>Voice pacing:</b> ${esc(fb.deliveryNote)}</div>` : ''}
+          ${fb.tighterVersion ? `<div class="card-soft text-sm"><b>Tighter cut:</b> "${esc(fb.tighterVersion)}"</div>` : ''}
 
-          <!-- LIVE RALLY STREAM CONTAINER (Updated in-place, never flickers) -->
-          <div id="sparMessages" class="space-y-2 ${ui.sparHistory.length ? 'pt-2 border-t border-borderWarm' : ''}">
-            ${ui.sparHistory.map((m, idx) => `
-              <div id="sparMsg_${idx}" class="text-xs p-2.5 rounded-xl ${m.role === 'user' ? 'bg-ink text-white ml-6' : 'bg-stone-100 text-ink mr-6'}">${esc(m.text)}</div>
+          ${ui.hotTakePushback && ui.hotTakeTurn === 1 ? `
+            <div class="card-accent col gap-2 mt-1">
+              <div class="text-xs fw-bold">${esc(persona.name)} pushes back:</div>
+              <div class="text-sm fw-semi">"${esc(ui.hotTakePushback)}"</div>
+              <div class="row gap-1">
+                <input id="hotTake2Input" type="text" placeholder="Double down deadpan..." onkeydown="if(event.key==='Enter')app.sendHotTakeTurn2()" class="field flex-1" />
+                <button onclick="app.sendHotTakeTurn2()" class="btn btn-primary btn-sm press">Reply</button>
+              </div>
+            </div>` : `
+            <div class="row gap-2 mt-1">
+              ${fb.verdict !== 'good' ? `<button onclick="app.startSecondTake()" class="btn btn-warn-soft btn-sm flex-1 press">${IC.refresh}<span>Run It Back (2nd Take)</span></button>` : ''}
+              <button onclick="app.nextScenario()" class="btn btn-primary btn-sm flex-1 press">Next Rep →</button>
+            </div>`}
+        </div>` : ''}`;
+  } else if (ui.sparMode === 'rally') {
+    const sc = ui.rallyScenario;
+    const done = Boolean(ui.rallyDebrief);
+    bodyHtml = `
+      <div class="card col gap-2">
+        <div class="row-between">
+          <span class="badge tnum">Live Rally · Turn ${Math.min(ui.rallyTurn, 3)} of 3</span>
+          <button onclick="app.newRally()" class="text-xs fw-bold text-muted press">New Rally →</button>
+        </div>
+        <div class="text-sm fw-semi">${esc(sc.setup)}</div>
+        <div class="col gap-2 mt-1">
+          ${ui.rallyHistory.map((m) => `<div class="msg ${m.role === 'user' ? 'msg-user' : 'msg-partner'}">${esc(m.text)}</div>`).join('')}
+        </div>
+        ${ui.rallyMicroCue && !done ? `<div class="text-xs text-accent fw-semi">${IC.spark} ${esc(ui.rallyMicroCue)}</div>` : ''}
+
+        ${!done ? (isRecSpar ? `
+          <div class="card-danger row gap-2" style="padding:10px 12px">
+            <button onclick="app.toggleSparMic()" class="btn btn-danger btn-sm mic-live press">${IC.stop}<span>Send Voice</span></button>
+            <div class="meter-track"><div id="sparMeter" class="meter-fill"></div></div>
+            <span id="sparTimer" class="text-xs fw-bold tnum">${fmtSecs(ui.recSeconds)}</span>
+          </div>` : `
+          <div class="row gap-1 mt-1">
+            <input id="rallyInput" type="text" placeholder="${ui.rallyTurn === 3 ? 'Land a callback or clean exit...' : 'Keep the volley moving...'}"
+              onkeydown="if(event.key==='Enter')app.sendRally()" class="field flex-1" />
+            <button onclick="app.toggleSparMic()" class="btn btn-soft press" aria-label="Voice">${IC.mic}</button>
+            <button onclick="app.sendRally()" class="btn btn-primary press" ${ui.rallyLoading ? 'disabled' : ''}>${ui.rallyLoading ? '...' : 'Send'}</button>
+          </div>`) : ''}
+      </div>
+
+      ${done ? `
+        <div class="vibe-card vibe-good col gap-2">
+          <div class="row-between">
+            <span class="fw-bold text-sm">3-Turn Rally Debrief</span>
+            <button onclick="app.saveQuipQuick('rally')" class="btn btn-soft btn-xs press">${IC.plus}<span>Save Best Line</span></button>
+          </div>
+          <div class="card-soft text-sm"><b>Sharpest line:</b> "${esc(ui.rallyDebrief.bestLine || '')}"</div>
+          <div class="text-sm">${esc(ui.rallyDebrief.callbackNote || '')}</div>
+          <button onclick="app.newRally()" class="btn btn-primary btn-sm w-full press">Start Next Rally →</button>
+        </div>` : ''}`;
+  } else {
+    // Blitz 5 (Voice-First 6s / Type 10s + Single-Call Highlight Reel)
+    const maxT = ui.blitzInput === 'voice' ? 6 : 10;
+    bodyHtml = `
+      <div class="card col gap-3">
+        <div class="row-between">
+          <span class="fw-bold text-sm">Blitz 5 · Reflex Speed</span>
+          <div class="row gap-1">
+            <button onclick="app.setBlitzInput('voice')" class="pill ${ui.blitzInput === 'voice' ? 'active' : ''} press">Voice · 6s</button>
+            <button onclick="app.setBlitzInput('type')" class="pill ${ui.blitzInput === 'type' ? 'active' : ''} press">Type · 10s</button>
+          </div>
+        </div>
+
+        ${ui.blitzPhase === 'idle' ? `
+          <div class="text-prose">5 rapid prompts back-to-back. Trust your first instinct—Gemini grades all 5 in one shot at the end and picks your Highlight Reel line.</div>
+          <button onclick="app.startBlitz()" class="btn btn-primary w-full press">Start Blitz 5</button>` : ''}
+
+        ${ui.blitzPhase === 'running' ? `
+          <div class="col gap-2">
+            <div class="row-between text-xs fw-bold">
+              <span class="tnum">Prompt ${ui.blitzIndex + 1} of 5</span>
+              <span id="blitzClock" class="text-accent tnum" style="font-size:16px">${ui.blitzLeft}s</span>
+            </div>
+            <div class="progress-track"><div id="blitzBar" class="progress-fill" style="width:${Math.round((ui.blitzLeft / maxT) * 100)}%"></div></div>
+            <div class="text-base fw-bold mt-1">${esc(ui.blitzPrompts[ui.blitzIndex]?.setup || '')}</div>
+            ${ui.blitzInput === 'voice' ? `
+              <div class="card-danger row gap-2" style="padding:10px 12px">
+                <span class="text-xs fw-bold">Listening...</span>
+                <div class="meter-track"><div id="blitzMeter" class="meter-fill"></div></div>
+              </div>
+              <div class="row gap-2">
+                <button onclick="app.blitzSubmit()" class="btn btn-primary flex-1 press">Done → Next</button>
+                <button onclick="app.blitzSkip()" class="btn btn-soft press">Skip</button>
+              </div>` : `
+              <div class="row gap-1">
+                <input id="blitzInput" type="text" autofocus placeholder="First instinct..." onkeydown="if(event.key==='Enter')app.blitzSubmit()" class="field flex-1" />
+                <button onclick="app.blitzSubmit()" class="btn btn-primary press">Next</button>
+              </div>`}
+          </div>` : ''}
+
+        ${ui.blitzPhase === 'grading' ? `<div class="empty-state animate-pulse">Transcribing &amp; building your Blitz Highlight Reel...</div>` : ''}
+
+        ${ui.blitzPhase === 'done' && ui.blitzResult ? `
+          <div class="vibe-card vibe-good col gap-2">
+            <div class="row-between">
+              <span class="badge">${IC.spark}<span>Best Instinct</span></span>
+              <button onclick="app.saveQuipQuick('blitz')" class="btn btn-soft btn-xs press">${IC.plus}<span>Save Quip</span></button>
+            </div>
+            <div class="fw-bold text-base">"${esc(ui.blitzResult.bestLine || '')}"</div>
+            <div class="text-sm">${esc(ui.blitzResult.bestWhy || '')}</div>
+            <div class="card-soft text-xs"><b>Pattern spotted:</b> ${esc(ui.blitzResult.habitCallout || '')}</div>
+            ${ui.blitzResult.quickUpgrade ? `<div class="text-xs text-muted"><b>Model upgrade:</b> ${esc(ui.blitzResult.quickUpgrade)}</div>` : ''}
+            <button onclick="app.resetBlitz()" class="btn btn-primary btn-sm w-full mt-1 press">Run Another Blitz</button>
+          </div>` : ''}
+      </div>`;
+  }
+
+  const muscles = store.state.profile.witMuscles || {};
+  const maxM = Math.max(5, ...Object.values(muscles));
+
+  return `
+    <div class="col gap-3">
+      <div class="seg">
+        <button onclick="app.setSparMode('snap')" class="seg-btn ${ui.sparMode === 'snap' ? 'active' : ''}">Snap 1-Shot</button>
+        <button onclick="app.setSparMode('rally')" class="seg-btn ${ui.sparMode === 'rally' ? 'active' : ''}">Live Rally</button>
+        <button onclick="app.setSparMode('blitz')" class="seg-btn ${ui.sparMode === 'blitz' ? 'active' : ''}">Blitz 5</button>
+      </div>
+
+      ${ui.sparMode !== 'blitz' ? `
+        <div class="card row-between gap-2" style="padding:10px 14px">
+          <select onchange="app.setPersona(this.value)" class="field-select flex-1" style="border:none;background:transparent;padding:4px 0;font-weight:600">
+            ${PARTNER_PERSONAS.map((p) => `<option value="${p.id}" ${p.id === ui.personaId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+          </select>
+          ${ui.sparMode === 'snap' ? `
+            <button onclick="app.toggleWalkMode()" class="btn btn-sm ${ui.walkMode ? 'btn-accent' : 'btn-soft'} press">
+              ${IC.headphones}<span>${ui.walkMode ? 'Walking' : 'Walk Mode'}</span>
+            </button>` : ''}
+        </div>` : ''}
+
+      ${bodyHtml}
+
+      <details class="card acc">
+        <summary class="section-kicker"><span>Wit Muscle Profile</span>${IC.chev}</summary>
+        <div class="col gap-2 mt-3">
+          ${WIT_MUSCLES.map((m) => {
+            const val = muscles[m.id] || 0;
+            const pct = Math.min(100, Math.round((val / maxM) * 100));
+            return `
+              <div class="muscle-row">
+                <span class="muscle-name">${esc(m.id)}</span>
+                <div class="progress-track flex-1"><div class="progress-fill" style="width:${pct}%"></div></div>
+                <span class="text-xs text-muted tnum" style="width:22px;text-align:right">${val}</span>
+              </div>`;
+          }).join('')}
+        </div>
+      </details>
+    </div>`;
+}
+
+// --- MODAL BUILDERS ---
+
+function renderDetailModal(col, id) {
+  const item = store.getActive(col).find((x) => x.id === id);
+  if (!item) return;
+  const dateVal = localDateKey(item.createdAt);
+  const tagsVal = (item.tags || []).join(', ');
+  const others = col === 'people' ? store.getActive('people').filter((p) => p.id !== id) : [];
+  const openThreads = col === 'people' ? (item.threads || []).filter((t) => !t.resolved) : [];
+  const doneThreads = col === 'people' ? (item.threads || []).filter((t) => t.resolved) : [];
+
+  openModal(`
+    <div class="col gap-3">
+      <div class="row-between gap-2">
+        <span class="section-kicker">${esc(col === 'pitches' ? 'Note' : col === 'vault' ? 'Quip' : col.slice(0, -1))}</span>
+        <div class="row gap-1">
+          <button onclick="app.shareItem('${col}','${id}')" class="icon-btn press" aria-label="Share">${IC.share}</button>
+          <button onclick="app.closeModal()" class="icon-btn press" aria-label="Close">${IC.x}</button>
+        </div>
+      </div>
+
+      <div id="dirtyGuardBar" class="dirty-bar hidden">
+        <span>Discard unsaved edits?</span>
+        <div class="row gap-1">
+          <button onclick="app.cancelDiscard()" class="btn btn-soft btn-xs press">Keep</button>
+          <button onclick="app.confirmDiscard()" class="btn btn-danger btn-xs press">Discard</button>
+        </div>
+      </div>
+
+      ${item.whisper ? `
+        <button onclick="app.openDetail('${item.whisper.col}','${item.whisper.id}')" class="source-chip press">
+          ${IC.spark}<span>${esc(item.whisper.text)}</span>
+        </button>` : ''}
+
+      <div class="col gap-2" oninput="app.markModalDirty()">
+        ${col === 'vault' ? `
+          <div><label class="field-label">Quip Line</label><textarea id="edText" rows="3" class="field-area">${esc(item.text || '')}</textarea></div>
+          <div><label class="field-label">Style</label><input id="edStyle" type="text" value="${esc(item.style || 'Deadpan')}" class="field" /></div>
+        ` : col === 'people' ? `
+          <div><label class="field-label">Name</label><input id="edName" type="text" value="${esc(item.name || '')}" class="field" /></div>
+          <div><label class="field-label">Context</label><input id="edContext" type="text" value="${esc(item.context || '')}" placeholder="Coworker, friend from..." class="field" /></div>
+        ` : `
+          <div><label class="field-label">Title</label><input id="edTitle" type="text" value="${esc(item.title || '')}" class="field" /></div>
+        `}
+
+        ${col === 'journal' ? `
+          <div><label class="field-label">Recap</label><textarea id="edBody" rows="5" class="field-area">${esc(item.body || '')}</textarea></div>
+        ` : ''}
+
+        ${col === 'stories' ? `
+          <div><label class="field-label">Opening Hook</label><input id="edHook" type="text" value="${esc(item.hook || '')}" class="field" /></div>
+          <div><label class="field-label">Story Beats</label><textarea id="edBeats" rows="4" class="field-area">${esc(item.beats || '')}</textarea></div>
+          <div><label class="field-label">Punchline / Button</label><input id="edPunch" type="text" value="${esc(item.punchline || '')}" class="field" /></div>
+          <div class="grid-2 gap-2">
+            <div><label class="field-label">Real-World Cue</label><input id="edTrigger" type="text" value="${esc(item.trigger || '')}" class="field field-sm" /></div>
+            <div><label class="field-label">Crowd</label>
+              <select id="edCrowd" class="field-select">
+                ${['Close Mates', 'Safe for Work', 'Parents'].map((c) => `<option ${item.crowd === c ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div><label class="field-label">1-Liner Version</label><input id="edOneLiner" type="text" value="${esc(item.compression?.oneLiner || '')}" class="field field-sm" /></div>
+        ` : ''}
+
+        ${col === 'pitches' ? `
+          <div><label class="field-label">Source (Book / Podcast)</label><input id="edSource" type="text" value="${esc(item.source || '')}" class="field field-sm" /></div>
+          <div><label class="field-label">Hook</label><input id="edHook" type="text" value="${esc(item.hook || '')}" class="field" /></div>
+          <div><label class="field-label">How to Drop It In</label><input id="edDropIn" type="text" value="${esc(item.dropInAngle || '')}" class="field field-sm" /></div>
+          <div><label class="field-label">Takeaways (one per line)</label><textarea id="edTakeaways" rows="4" class="field-area">${esc((item.takeaways || []).join('\n'))}</textarea></div>
+          <div><label class="field-label">Real-World Cue</label><input id="edTrigger" type="text" value="${esc(item.trigger || '')}" class="field field-sm" /></div>
+        ` : ''}
+
+        <div class="grid-2 gap-2">
+          <div><label class="field-label">Date</label><input id="edDate" type="date" value="${dateVal}" class="field field-sm" /></div>
+          <div><label class="field-label">Tags (comma separated)</label><input id="edTags" type="text" value="${esc(tagsVal)}" placeholder="coffee, weekend" class="field field-sm" /></div>
+        </div>
+      </div>
+
+      ${col === 'people' ? `
+        <div class="col gap-2 sep">
+          <span class="section-kicker">Open Threads (${openThreads.length})</span>
+          <div class="row gap-1">
+            <input id="newThreadInput" type="text" placeholder="Add new thread to ask next time..." onkeydown="if(event.key==='Enter')app.addThreadFromDetail('${id}')" class="field field-sm flex-1" />
+            <button onclick="app.addThreadFromDetail('${id}')" class="btn btn-primary btn-sm press">Add</button>
+          </div>
+          ${openThreads.map((t) => `
+            <div class="thread-row">
+              <button onclick="app.toggleThread('${id}','${t.id}',true)" class="thread-check press"></button>
+              <div class="flex-1 text-sm">${esc(t.text)} <span class="text-xs text-muted">· ${esc(t.date)}</span></div>
+            </div>`).join('')}
+          ${doneThreads.length ? `
+            <details class="acc mt-1">
+              <summary class="text-xs fw-semi text-muted"><span>Past History (${doneThreads.length})</span>${IC.chev}</summary>
+              <div class="col gap-1 mt-2">
+                ${doneThreads.map((t) => `
+                  <div class="thread-row" style="opacity:.7">
+                    <button onclick="app.toggleThread('${id}','${t.id}',true)" class="thread-check done press">${IC.check}</button>
+                    <div class="flex-1 text-xs" style="text-decoration:line-through">${esc(t.text)} · ${esc(t.date)}</div>
+                  </div>`).join('')}
+              </div>
+            </details>` : ''}
+          ${others.length ? `
+            <div class="row gap-1 mt-2">
+              <select id="mergeTargetSel" class="field-select flex-1">
+                <option value="">Merge duplicate into...</option>
+                ${others.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}
+              </select>
+              <button onclick="app.mergePerson('${id}')" class="btn btn-soft btn-sm press">Merge</button>
+            </div>` : ''}
+        </div>` : ''}
+
+      ${item.rawTranscript ? `
+        <details class="acc card-soft">
+          <summary class="text-xs fw-semi text-muted"><span>Raw Voice Transcript</span>${IC.chev}</summary>
+          <div class="text-xs text-muted pre-wrap mt-2">${esc(item.rawTranscript)}</div>
+        </details>` : ''}
+
+      ${(item.revisions || []).length ? `
+        <details class="acc">
+          <summary class="text-xs fw-semi text-muted"><span>Revision History (${item.revisions.length})</span>${IC.chev}</summary>
+          <div class="col gap-1 mt-2">
+            ${item.revisions.map((r, i) => `
+              <div class="row-between card-soft text-xs">
+                <span>Saved ${esc(fmtDate(r.savedAt))}</span>
+                <button onclick="app.revertRev('${col}','${id}',${i})" class="text-accent fw-bold press">Restore</button>
+              </div>`).join('')}
+          </div>
+        </details>` : ''}
+
+      <div class="row-between gap-2 pt-2 sep">
+        <div class="row gap-1">
+          <button onclick="app.deleteItem('${col}','${id}')" class="btn btn-danger-soft btn-sm press">Delete</button>
+          ${col === 'stories' ? `<button onclick="app.toggleRetire('${id}')" class="btn btn-soft btn-sm press">${item.retired ? 'Unretire' : 'Hall of Fame'}</button>` : ''}
+        </div>
+        <button onclick="app.saveDetail('${col}','${id}')" class="btn btn-primary btn-sm press">Save Changes</button>
+      </div>
+    </div>
+  `);
+}
+
+function renderWarmUpModal() {
+  if (!ui.warmCards.length) {
+    openModal(`
+      <div class="col gap-3 text-center">
+        <div class="fw-bold text-base">Warm-Up Complete</div>
+        <div class="text-prose">All caught up for today. New cards enter your Warm-Up queue 24 hours after capture.</div>
+        <button onclick="app.closeModal(true)" class="btn btn-primary w-full press">Done</button>
+      </div>
+    `);
+    return;
+  }
+  const cur = ui.warmCards[ui.warmIdx];
+  const it = cur.item;
+  const total = ui.warmCards.length;
+  const pct = Math.round(((ui.warmIdx + 1) / total) * 100);
+  const isRec = ui.recTarget === 'warmup';
+
+  openModal(`
+    <div class="col gap-3">
+      <div class="row-between">
+        <span class="badge tnum">Card ${ui.warmIdx + 1} of ${total} · ${cur.col === 'stories' ? 'Blind Tell' : 'Feynman + Pub Test'}</span>
+        <div class="row gap-1">
+          <button onclick="app.toggleWarmSilent()" class="pill ${ui.warmSilent ? 'active' : ''} press">${ui.warmSilent ? 'Silent' : 'Voice / Type'}</button>
+          <button onclick="app.closeModal(true)" class="icon-btn press" style="width:32px;height:32px">${IC.x}</button>
+        </div>
+      </div>
+      <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+
+      <div class="card-soft col gap-1">
+        <div class="text-xs text-muted">${cur.col === 'stories' ? 'Tell this story from memory:' : 'Explain this in 20 seconds like you are at a pub:'}</div>
+        <div class="fw-bold text-base">${esc(it.title)}</div>
+        ${it.trigger ? `<div class="text-xs text-accent">Cue: ${esc(it.trigger)}</div>` : ''}
+      </div>
+
+      ${ui.warmSilent ? (
+        !ui.warmFlipped ? `
+          <div class="text-sm text-muted text-center">Rehearse the hook and key beats silently in your head, then flip to check yourself.</div>
+          <button onclick="app.warmUpFlip()" class="btn btn-primary w-full press">Reveal Card</button>
+        ` : `
+          <div class="card col gap-2">
+            ${it.hook ? `<div class="text-sm"><b>Hook:</b> ${esc(it.hook)}</div>` : ''}
+            ${cur.col === 'stories' ? `<div class="text-prose">${esc(it.compression?.tight || it.beats || '')}</div>` : `
+              ${it.dropInAngle ? `<div class="text-xs text-accent"><b>Drop-in:</b> ${esc(it.dropInAngle)}</div>` : ''}
+              <ul style="margin:0;padding-left:18px" class="text-sm col gap-1">${(it.takeaways || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`}
+          </div>
+          <div class="grid-3 gap-1">
+            <button onclick="app.warmUpRate(1)" class="btn btn-danger-soft btn-sm press">Blanked</button>
+            <button onclick="app.warmUpRate(3)" class="btn btn-warn-soft btn-sm press">Shaky</button>
+            <button onclick="app.warmUpRate(5)" class="btn btn-ok-soft btn-sm press">Nailed It</button>
+          </div>`
+      ) : (
+        ui.warmAudit ? `
+          <div class="vibe-card vibe-good col gap-2">
+            <div class="row-between">
+              <span class="fw-bold text-sm">Recall + Pub Test</span>
+              ${ui.selfAudioUrl ? `<button onclick="app.playSelfAudio()" class="btn btn-soft btn-xs press">${IC.play}<span>Hear Yourself</span></button>` : ''}
+            </div>
+            ${(ui.warmAudit.nailed || []).length ? `<div class="text-xs text-ok"><b>Nailed:</b> ${esc(ui.warmAudit.nailed.join(' · '))}</div>` : ''}
+            ${(ui.warmAudit.missed || []).length ? `<div class="text-xs text-warn"><b>Missed:</b> ${esc(ui.warmAudit.missed.join(' · '))}</div>` : ''}
+            <div class="card-soft text-sm"><b>Pub Test:</b> ${esc(ui.warmAudit.pubTest || '')}</div>
+          </div>
+          <div class="grid-3 gap-1">
+            <button onclick="app.warmUpRate(1)" class="btn btn-danger-soft btn-sm press">Again (1d)</button>
+            <button onclick="app.warmUpRate(3)" class="btn btn-warn-soft btn-sm press">Good</button>
+            <button onclick="app.warmUpRate(5)" class="btn btn-ok-soft btn-sm press">Locked In</button>
+          </div>` : isRec ? `
+          <div class="card-danger row gap-2" style="padding:10px 12px">
+            <button onclick="app.warmUpToggleMic()" class="btn btn-danger btn-sm mic-live press">${IC.stop}<span>Grade Voice</span></button>
+            <div class="meter-track"><div id="warmMeter" class="meter-fill"></div></div>
+            <span id="warmTimer" class="text-xs fw-bold tnum">${fmtSecs(ui.recSeconds)}</span>
+          </div>` : `
+          <div class="col gap-2">
+            <button onclick="app.warmUpToggleMic()" class="btn btn-primary w-full press" ${ui.warmLoading ? 'disabled' : ''}>${IC.mic}<span>${ui.warmLoading ? 'Grading...' : 'Speak From Memory'}</span></button>
+            <div class="row gap-1">
+              <input id="warmTextInput" type="text" placeholder="Or type quick recall..." onkeydown="if(event.key==='Enter')app.warmUpSubmitText()" class="field field-sm flex-1" />
+              <button onclick="app.warmUpSubmitText()" class="btn btn-soft btn-sm press" ${ui.warmLoading ? 'disabled' : ''}>Check</button>
+            </div>
+          </div>`
+      )}
+    </div>
+  `);
+}
+
+function renderHeadingOutModal() {
+  const venue = VENUES.find((v) => v.id === ui.outingVenue) || VENUES[0];
+  const people = store.getActive('people');
+  const selectedPeople = people.filter((p) => ui.outingPeople.includes(p.id));
+  const stories = store.getActive('stories')
+    .filter((s) => !s.retired && venue.allowedCrowds.includes(s.crowd || 'Close Mates'))
+    .slice(0, 3);
+  const notes = store.getActive('pitches').slice(0, 2);
+
+  openModal(`
+    <div class="col gap-3">
+      <div class="row-between">
+        <span class="fw-bold text-base">Heading Out · Pocket Deck</span>
+        <button onclick="app.closeModal(true)" class="icon-btn press" style="width:32px;height:32px">${IC.x}</button>
+      </div>
+
+      <div class="scroll-x">
+        ${VENUES.map((v) => `<button onclick="app.setVenue('${v.id}')" class="pill ${v.id === ui.outingVenue ? 'active' : ''} press">${esc(v.label)}</button>`).join('')}
+      </div>
+
+      ${people.length ? `
+        <div class="col gap-1">
+          <span class="section-kicker">Who are you seeing?</span>
+          <div class="row-wrap gap-1">
+            ${people.map((p) => `
+              <button onclick="app.toggleOutingPerson('${p.id}')" class="pill ${ui.outingPeople.includes(p.id) ? 'active' : ''} press">${esc(p.name)}</button>
             `).join('')}
           </div>
+        </div>` : ''}
 
-          ${ui.sparLoading ? `<div class="text-xs text-amber-700 animate-pulse">✨ Coach is listening...</div>` : ''}
-          ${ui.sparAudit ? `
-            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-1.5">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-amber-950">${esc(ui.sparAudit.verdict)} (${ui.sparAudit.score}/10)</span>
-                ${ui.sparAudit.score >= 7 ? `<button onclick="app.saveAuditToVault()" class="text-[11px] bg-ink text-white px-2.5 py-1 rounded-lg font-medium press">+ Save Quip</button>` : ''}
-              </div>
-              <p class="text-xs text-amber-900">${esc(ui.sparAudit.note)}</p>
-              ${ui.sparAudit.deliveryNote ? `<p class="text-[11px] text-emerald-800">🎙️ ${esc(ui.sparAudit.deliveryNote)}</p>` : ''}
-              ${ui.sparAudit.trim ? `<p class="text-xs text-ink"><strong>Tighter:</strong> "${esc(ui.sparAudit.trim)}"</p>` : ''}
-            </div>
-          ` : ''}
+      ${selectedPeople.length ? `
+        <div class="card-soft col gap-2">
+          <span class="section-kicker">Open Threads for the Table</span>
+          ${selectedPeople.map((p) => {
+            const open = (p.threads || []).filter((t) => !t.resolved);
+            return `<div><b class="text-sm">${esc(p.name)}:</b> <span class="text-sm text-muted">${esc(open.map((t) => t.text).join(' · ') || 'No open threads')}</span></div>`;
+          }).join('')}
+        </div>` : ''}
 
-          <div class="flex gap-2 pt-1">
-            <input id="sparInput" type="text" placeholder="Fire back your line..." onkeydown="if(event.key==='Enter')app.submitSparText()"
-              class="flex-1 text-sm bg-canvas border border-borderWarm rounded-xl px-3 py-2.5 focus:outline-none focus:border-accent" />
-            ${isRec ? `
-              <button onclick="app.stopSparVoice()" class="px-3.5 rounded-xl bg-red-600 text-white text-xs font-semibold mic-live press">Done</button>
-            ` : `
-              <button onclick="app.startSparVoice()" class="px-3 rounded-xl bg-stone-100 text-sm press" title="Voice rep">🎙️</button>
-            `}
-            <button onclick="app.submitSparText()" class="px-4 rounded-xl bg-ink text-white text-xs font-semibold press">Send</button>
+      <!-- CATCH-ME-UP -->
+      <div class="card-soft col gap-2">
+        <div class="row-between gap-2">
+          <span class="section-kicker">"What have you been up to?"</span>
+          <div class="row gap-1">
+            <button onclick="app.runCatchMeUp(14)" class="btn btn-xs ${ui.outingCatchDays === 14 && ui.outingCatch ? 'btn-primary' : 'btn-soft'} press">14d</button>
+            <button onclick="app.runCatchMeUp(30)" class="btn btn-xs ${ui.outingCatchDays === 30 && ui.outingCatch ? 'btn-primary' : 'btn-soft'} press">30d</button>
           </div>
-        </section>
-      `}
-
-      <!-- COMPACT WIT MUSCLE PROFILE -->
-      <details class="bg-surface border border-borderWarm rounded-2xl p-4 shadow-sm">
-        <summary class="text-xs font-semibold uppercase tracking-wider text-muted cursor-pointer">Wit Muscle Profile</summary>
-        <div class="space-y-2 mt-3">
-          ${Object.entries(muscles).map(([k, v]) => `
-            <div class="flex items-center gap-2 text-xs">
-              <span class="w-28 text-stone-700 font-medium">${esc(k)}</span>
-              <div class="flex-1 h-2 bg-stone-100 rounded-full overflow-hidden">
-                <div class="h-full bg-accent rounded-full" style="width:${Math.round((v / maxM) * 100)}%"></div>
-              </div>
-              <span class="w-6 text-right text-muted">${v}</span>
-            </div>
-          `).join('')}
         </div>
-      </details>
+        ${ui.outingCatchLoading ? `<div class="text-xs text-accent animate-pulse">Building 3 quick bullets...</div>`
+          : ui.outingCatch ? `<ul style="margin:0;padding-left:18px" class="text-sm col gap-1">${ui.outingCatch.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>`
+          : `<div class="text-xs text-muted">Tap 14d or 30d for 3 casual bullets from your recent recaps.</div>`}
+      </div>
+
+      <!-- POCKET STORIES -->
+      <div class="col gap-2">
+        <div class="row-between">
+          <span class="section-kicker">Stories for ${esc(venue.label)}</span>
+          ${stories.length ? `<button onclick="app.rehearseTopStory('${stories[0].id}')" class="text-xs fw-bold text-accent press">Rehearse Top (20s) →</button>` : ''}
+        </div>
+        ${!stories.length ? `<div class="text-xs text-muted">No stories matching this crowd yet.</div>` : stories.map((s) => `
+          <div class="card-soft col gap-1">
+            <div class="fw-bold text-sm">${esc(s.title)}</div>
+            <div class="text-xs text-muted">${esc(s.compression?.oneLiner || s.hook || s.beats || '')}</div>
+          </div>`).join('')}
+      </div>
+
+      ${notes.length ? `
+        <div class="col gap-1">
+          <span class="section-kicker">Fresh Ideas to Drop In</span>
+          ${notes.map((n) => `<div class="text-xs"><b>${esc(n.title)}:</b> ${esc(n.dropInAngle || n.hook || '')}</div>`).join('')}
+        </div>` : ''}
+
+      <button onclick="app.playOutingBrief()" class="btn btn-primary w-full press">
+        ${ui.outingPlaying ? IC.stop : IC.volume}<span>${ui.outingPlaying ? 'Stop Audio Brief' : 'Play 30-Second Audio Brief'}</span>
+      </button>
     </div>
-  `;
+  `);
 }
 
-function renderRapidStage() {
-  if (!ui.rapidQueue.length) {
-    return `
-      <section class="bg-surface border border-borderWarm rounded-2xl p-5 text-center space-y-3 shadow-sm">
-        <h3 class="font-bold text-base">Rapid-Fire 5</h3>
-        <p class="text-xs text-muted">5 prompts back-to-back. 5 seconds each. Trains pure reflex speed.</p>
-        <button onclick="app.startRapid()" class="bg-ink text-white text-xs font-semibold px-5 py-2.5 rounded-xl press">Start Blitz</button>
-        ${ui.rapidAnswers.length ? `
-          <div class="text-left space-y-1.5 pt-3 border-t border-borderWarm">
-            ${ui.rapidAnswers.map((a) => `<div class="text-xs"><strong>${esc(a.q)}</strong> → ${esc(a.a || '(passed)')}</div>`).join('')}
-          </div>
-        ` : ''}
-      </section>
-    `;
-  }
-  const cur = ui.rapidQueue[0];
-  return `
-    <section class="bg-surface border border-borderWarm rounded-2xl p-5 space-y-3 shadow-sm">
-      <div class="flex items-center justify-between text-xs font-bold">
-        <span class="text-accent">${6 - ui.rapidQueue.length} / 5</span>
-        <span id="rapidCountdown" class="text-red-600">${ui.rapidLeft}s</span>
+function renderSearchModal() {
+  const hits = ui.searchQuery.trim() ? store.searchRelevant(ui.searchQuery, 15) : [];
+  openModal(`
+    <div class="col gap-3">
+      <div class="row-between">
+        <span class="fw-bold text-base">Search &amp; Ask My Bank</span>
+        <button onclick="app.closeModal(true)" class="icon-btn press" style="width:32px;height:32px">${IC.x}</button>
       </div>
-      <p class="text-base font-bold">${esc(cur.setup)}</p>
-      <div class="flex gap-2">
-        <input id="rapidInput" type="text" placeholder="First instinct..." onkeydown="if(event.key==='Enter')app.submitRapid()"
-          class="flex-1 text-sm bg-canvas border border-borderWarm rounded-xl px-3 py-2.5 focus:outline-none focus:border-accent" />
-        <button onclick="app.submitRapid()" class="bg-ink text-white text-xs font-semibold px-4 rounded-xl press">Next</button>
+      <div class="row gap-1">
+        <input id="searchInput" type="text" value="${esc(ui.searchQuery)}" placeholder="Search or ask (e.g., entries from January)..."
+          oninput="app.runLocalSearch(this.value)" onkeydown="if(event.key==='Enter')app.runAskBank()" class="field flex-1" />
+        <button onclick="app.runAskBank()" class="btn btn-primary press" ${ui.searchLoading ? 'disabled' : ''}>${ui.searchLoading ? '...' : 'Ask AI'}</button>
       </div>
-    </section>
-  `;
+
+      ${ui.searchAI ? `
+        <div class="card-accent col gap-2">
+          <div class="row gap-1 text-xs fw-bold">${IC.spark}<span>Ask My Bank</span></div>
+          <div class="text-sm pre-wrap" style="color:var(--ink)">${esc(ui.searchAI.answer)}</div>
+          ${(ui.searchAI.sources || []).length ? `
+            <div class="row-wrap gap-1 pt-2 sep">
+              ${ui.searchAI.sources.map((s) => `
+                <button onclick="app.openDetail('${s.col}','${s.id}')" class="source-chip press">${esc(s.title)} · ${esc(s.date)}</button>
+              `).join('')}
+            </div>` : ''}
+        </div>` : ''}
+
+      <div id="searchLocalList" class="col gap-2">
+        ${!ui.searchQuery.trim()
+          ? `<div class="text-xs text-muted text-center">Try a month ("January 2027"), "this week", a person's name, or any topic.</div>`
+          : !hits.length
+            ? `<div class="empty-state">No local matches for "${esc(ui.searchQuery)}".</div>`
+            : hits.map(({ col, item }) => `
+                <div onclick="app.openDetail('${col}','${item.id}')" class="card-soft card-tap col gap-1 press">
+                  <div class="row-between gap-2">
+                    <span class="fw-bold text-sm truncate">${esc(item.title || item.name || item.text || 'Entry')}</span>
+                    <span class="text-xs text-muted shrink-0">${esc(fmtDate(item.createdAt))}</span>
+                  </div>
+                  <div class="text-xs text-muted clamp-2">${esc(item.body || item.hook || item.beats || item.text || (item.threads || []).map((t) => t.text).join(' · '))}</div>
+                </div>`).join('')}
+      </div>
+    </div>
+  `);
+  setTimeout(() => $('searchInput')?.focus(), 40);
 }
 
-// --- EXPOSED APP CONTROLLER ---
+// --- PUBLIC APP HANDLERS ---
 window.app = {
-  switchTab(t) { ui.tab = t; render(); },
-  setCaptureMode(m) { ui.captureMode = m; render(); },
-  setBankSub(s) { ui.bankSub = s; ui.activeTag = null; render(); },
-  setTag(t) { ui.activeTag = t; render(); },
-  setSparMode(m) {
-    clearInterval(ui.rapidTimer);
-    ui.rapidQueue = [];
-    ui.sparMode = m;
-    ui.scenario = null;
-    ui.sparHistory = [];
-    ui.sparAudit = null;
-    render();
+  applyUpdate() {
+    if (ui.waitingWorker) ui.waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    else location.reload();
   },
-  setPersona(id) { ui.personaId = id; },
 
-  // --- VOICE & TEXT CAPTURE ---
-  async startCaptureVoice() {
-    try {
-      ui.recordingFor = 'capture';
-      ui.activeRecorder = await createAudioRecorder();
-      render();
-    } catch (err) {
-      ui.recordingFor = null;
-      showToast('Mic permission denied.');
+  unlockPin() {
+    const val = ($('pinInput')?.value || '').trim();
+    if (val === store.state.settings.pin) {
+      $('pinOverlay').classList.add('hidden');
+      $('pinError').classList.add('hidden');
+      $('pinInput').value = '';
+    } else {
+      $('pinError').classList.remove('hidden');
     }
   },
-  async stopCaptureVoice() {
-    if (!ui.activeRecorder) return;
-    const rec = ui.activeRecorder;
-    ui.activeRecorder = null;
-    ui.recordingFor = null;
-    const result = await rec.stop();
-    render();
-    if (!result?.blob) return;
 
-    const col = ui.captureMode === 'people' ? 'journal' : ui.captureMode;
-    const payload = col === 'journal'
-      ? { title: 'Voice Recap', body: '(Transcribing audio...)', aiStatus: 'pending', extractions: [] }
-      : col === 'stories'
-      ? { title: 'Voice Story', hook: '(Transcribing audio...)', beats: '', punchline: '', trigger: '', toldTo: [], crowd: 'Close Mates', retired: false, aiStatus: 'pending', sr: { interval: 1, ease: 2.5, due: Date.now(), reps: 0 } }
-      : { title: 'Voice Note', source: '', hook: '(Transcribing audio...)', takeaways: [], trigger: '', aiStatus: 'pending', sr: { interval: 1, ease: 2.5, due: Date.now(), reps: 0 } };
-
-    const item = await store.addItem(col, payload);
-    showToast('Voice saved — transcribing & polishing...');
-    polishCapturedItem(col, item.id, '', result.blob, (title) => showToast(`Polished "${title}"`));
+  lockNow() {
+    if (!store.state.settings.pin) return;
+    $('pinOverlay').classList.remove('hidden');
+    setTimeout(() => $('pinInput')?.focus(), 50);
   },
-  cancelVoice() {
-    if (ui.activeRecorder) ui.activeRecorder.cancel();
-    ui.activeRecorder = null;
-    ui.recordingFor = null;
-    render();
-    showToast('Recording cancelled.');
-  },
-  async submitCapture() {
-    const input = document.getElementById('captureInput');
-    const text = (input?.value || '').trim();
-    if (!text) return showToast('Say or type something first.');
-    input.value = '';
-    sessionStorage.removeItem('flint_capture_draft');
 
-    if (ui.captureMode === 'people') {
-      const [name, ...rest] = text.split(/[-—:]/);
-      await store.ensurePerson(name.trim(), rest.join(' ').trim());
-      showToast('Person updated.');
+  switchTab(tab) {
+    if (ui.walkMode && tab !== 'spar') this.toggleWalkMode();
+    ui.tab = tab;
+    ui.pendingRender = false;
+    render();
+  },
+
+  markModalDirty() {
+    ui.modalDirty = true;
+  },
+
+  closeModal(force = false) {
+    if (!ui.modalOpen) return;
+    if (!force && ui.modalDirty && !ui.modalDiscardPrompt) {
+      ui.modalDiscardPrompt = true;
+      refreshModalDirtyBar();
       return;
     }
-
-    const payload = ui.captureMode === 'journal'
-      ? { title: 'Daily Recap', body: text, aiStatus: 'pending', extractions: [] }
-      : ui.captureMode === 'stories'
-      ? { title: text.slice(0, 36), hook: text, beats: text, punchline: '', trigger: '', toldTo: [], crowd: 'Close Mates', retired: false, aiStatus: 'pending', sr: { interval: 1, ease: 2.5, due: Date.now(), reps: 0 } }
-      : { title: text.slice(0, 36), source: '', hook: text, takeaways: [text], trigger: '', aiStatus: 'pending', sr: { interval: 1, ease: 2.5, due: Date.now(), reps: 0 } };
-
-    const item = await store.addItem(ui.captureMode, payload);
-    showToast('Saved — polishing in background.');
-    polishCapturedItem(ui.captureMode, item.id, text, null, (title) => showToast(`Polished "${title}"`));
+    forceCloseModal(false);
   },
-  logStaircaseWit() {
-    const text = (document.getElementById('captureInput')?.value || '').trim();
-    const setup = text || '';
-    sessionStorage.removeItem('flint_capture_draft');
+
+  confirmDiscard() { forceCloseModal(false); },
+  cancelDiscard() { ui.modalDiscardPrompt = false; refreshModalDirtyBar(); },
+
+  async dismissRestore() {
+    store.state.dismissedRestoreBanner = true;
+    await store.save({ skipSync: true });
+    render();
+  },
+
+  // --- Capture ---
+  setCaptureMode(m) { ui.captureMode = m; render(); },
+  onCaptureInput(el) {
+    ui.captureDraft = el.value;
+    sessionStorage.setItem('flint_draft', el.value);
+    autoGrow(el);
+  },
+
+  async toggleCaptureMic() {
+    if (ui.recTarget === 'capture' && ui.recCtrl) {
+      haptic(12);
+      const ctrl = ui.recCtrl;
+      ui.recCtrl = null; ui.recTarget = null;
+      const blob = await ctrl.stop();
+      render();
+      if (blob && blob.size > 0) await this.saveCapture(blob);
+      return;
+    }
+    try {
+      haptic(12);
+      ui.recTarget = 'capture';
+      ui.recSeconds = 0;
+      ui.recWarn = false;
+      ui.recCtrl = await startRecording({
+        onLevel: (lvl) => { const m = $('capMeter'); if (m) m.style.width = `${Math.max(4, Math.round(lvl * 100))}%`; },
+        onTick: (sec, warn) => {
+          ui.recSeconds = sec; ui.recWarn = warn;
+          const t = $('capTimer');
+          if (t) { t.textContent = fmtSecs(sec); if (warn) t.classList.add('text-danger'); }
+          if (sec === 270) showToast('4:30 elapsed — auto-saving at 5:00');
+        },
+        onAutoStop: async (blob) => {
+          ui.recCtrl = null; ui.recTarget = null;
+          showToast('5:00 safety cap reached — saving clip');
+          render();
+          if (blob && blob.size > 0) await this.saveCapture(blob);
+        }
+      });
+      render();
+    } catch (errInfo) {
+      ui.recTarget = null; ui.recCtrl = null;
+      showMicErrorModal(errInfo);
+    }
+  },
+
+  cancelCaptureMic() {
+    stopActiveRecording(true);
+    render();
+    showToast('Recording discarded');
+  },
+
+  async saveCapture(audioBlob = null) {
+    const raw = (ui.captureDraft || '').trim();
+    if (!raw && !audioBlob) { showToast('Type a note or tap Voice first.'); return; }
+    const col = ui.captureMode;
+    const textForItem = raw || '(Transcribing voice note...)';
+    const hasKey = Boolean(store.state.settings.apiKey);
+    const aiStatus = hasKey ? 'pending' : 'done';
+
+    let item;
+    if (col === 'journal') {
+      item = await store.addItem('journal', { title: raw ? raw.slice(0, 42) : 'Voice Dump', body: textForItem, rawTranscript: '', extractions: [], whisper: null, aiStatus });
+    } else if (col === 'stories') {
+      item = await store.addItem('stories', { title: raw ? raw.slice(0, 42) : 'Voice Story', hook: '', beats: textForItem, punchline: '', trigger: '', crowd: 'Close Mates', retired: false, rawTranscript: '', compression: { full: textForItem, tight: textForItem, oneLiner: '' }, whisper: null, sr: defaultSR(), aiStatus });
+    } else if (col === 'pitches') {
+      item = await store.addItem('pitches', { title: raw ? raw.slice(0, 42) : 'Voice Note', source: '', hook: textForItem, dropInAngle: '', takeaways: [], trigger: '', rawTranscript: '', whisper: null, sr: defaultSR(), aiStatus });
+    } else {
+      const [name, ...rest] = textForItem.split(/[-–—:]/);
+      const thread = rest.join('-').trim();
+      item = await store.ensurePerson(name.trim() || 'New Person', thread);
+    }
+
+    ui.captureDraft = '';
+    sessionStorage.removeItem('flint_draft');
+    ui.capturePromptIdx = (ui.capturePromptIdx + 1) % RECAP_PROMPTS.length;
+    haptic(10);
+    render();
+
+    if (hasKey && item && col !== 'people') {
+      await enqueueAIJob({ col, id: item.id, text: raw, audioBlob });
+      showToast(audioBlob ? 'Voice saved — transcribing...' : 'Saved — polishing...');
+      processAIQueue({
+        onStatus: (st) => {
+          if (st === 'rate_limit') showToast('AI cooling down — will retry shortly');
+          else if (st === 'failed') showToast('Saved locally — tap Retry when ready');
+        }
+      });
+    } else {
+      showToast('Saved locally');
+    }
+  },
+
+  async retryAI(col, id) {
+    const item = store.getActive(col).find((x) => x.id === id);
+    if (!item) return;
+    if (!store.state.settings.apiKey) { this.openSettings(); return; }
+    const hasBlob = Boolean(await store.getAudioBlob(id));
+    await store.updateItem(col, id, { aiStatus: 'pending' }, { saveRevision: false });
+    const rawText = item.body || item.beats || item.hook || '';
+    const existing = (store.state.aiQueue || []).find((j) => j.id === id);
+    if (!existing) {
+      store.state.aiQueue.push({ col, id, text: rawText, hasAudio: hasBlob, createdAt: Date.now() });
+      await store.save({ skipSync: true, background: true });
+    }
+    showToast('Retrying AI polish...');
+    processAIQueue({ onStatus: (st) => { if (st === 'rate_limit') showToast('AI cooling down — try again in a moment'); } });
+  },
+
+  async promoteExtraction(journalId, idx) {
+    const j = store.getActive('journal').find((x) => x.id === journalId);
+    const ext = j?.extractions?.[idx];
+    if (!ext || ext.promoted) return;
+
+    if (ext.type === 'story') {
+      await store.addItem('stories', {
+        title: ext.title || 'Story from Recap', hook: ext.hook || ext.summary || '',
+        beats: ext.beats || ext.summary || '', punchline: ext.punchline || '',
+        trigger: ext.trigger || '', crowd: 'Close Mates', retired: false, rawTranscript: '',
+        compression: { full: ext.beats || ext.summary || '', tight: ext.hook || ext.summary || '', oneLiner: ext.punchline || ext.hook || '' },
+        sr: defaultSR(), aiStatus: 'done'
+      });
+    } else if (ext.type === 'pitch') {
+      await store.addItem('pitches', {
+        title: ext.title || 'Note from Recap', source: ext.source || '',
+        hook: ext.hook || ext.summary || '', dropInAngle: ext.dropInAngle || '',
+        takeaways: Array.isArray(ext.takeaways) ? ext.takeaways : [ext.summary || ''],
+        trigger: ext.trigger || '', rawTranscript: '', sr: defaultSR(), aiStatus: 'done'
+      });
+    } else {
+      await store.addItem('vault', { text: ext.text || ext.summary || ext.title || '', style: ext.style || 'Deadpan', pinnedSOS: false });
+    }
+
+    const updated = j.extractions.map((e, i) => (i === idx ? { ...e, promoted: true } : e));
+    await store.updateItem('journal', journalId, { extractions: updated }, { saveRevision: false });
+    haptic(10);
+    showToast(`Promoted to ${ext.type === 'story' ? 'Stories' : ext.type === 'pitch' ? 'Notes' : 'Quips'}`);
+  },
+
+  openFrozePrompt() {
+    const draft = (ui.captureDraft || '').trim();
+    if (draft) { this.submitFroze(draft); return; }
+    openModal(`
+      <div class="col gap-3">
+        <div class="row-between">
+          <span class="fw-bold text-base">I Froze Here</span>
+          <button onclick="app.closeModal(true)" class="icon-btn press" style="width:32px;height:32px">${IC.x}</button>
+        </div>
+        <div class="text-sm text-muted">What did they say or what awkward moment caught you off guard?</div>
+        <textarea id="frozeInput" rows="3" placeholder="e.g., Coworker teased me in front of the team about my lunch..." class="field-area"></textarea>
+        <button onclick="app.submitFroze()" class="btn btn-primary w-full press">Save &amp; Drill Comeback →</button>
+      </div>
+    `);
+    setTimeout(() => $('frozeInput')?.focus(), 40);
+  },
+
+  async submitFroze(directText = '') {
+    const setup = (directText || $('frozeInput')?.value || '').trim();
+    if (!setup) { showToast('Describe what happened first.'); return; }
+    await store.addStaircase(setup);
+    ui.captureDraft = '';
+    sessionStorage.removeItem('flint_draft');
+    if (ui.modalOpen) forceCloseModal(false);
     ui.tab = 'spar';
     ui.sparMode = 'snap';
-    ui.scenario = { setup: setup || 'Describe the moment you froze on in the box below, or fire your comeback:', models: [] };
-    ui.sparHistory = [];
-    ui.sparAudit = null;
+    ui.snapCategory = 'My Froze Moments';
+    ui.currentScenario = { category: 'My Froze Moments', setup };
+    ui.snapFeedback = null;
+    ui.snapIsSecondTake = false;
+    setSelfAudio(null);
     render();
-    document.getElementById('sparInput')?.focus();
-  },
-  async retryPolish(col, id) {
-    const item = store.getActive(col).find((i) => i.id === id);
-    if (!item) return;
-    await store.updateItem(col, id, { aiStatus: 'pending' }, { saveRevision: false });
-    const raw = item.body || item.beats || item.hook || item.title;
-    polishCapturedItem(col, id, raw, null, (title) => showToast(`Polished "${title}"`));
-  },
-  async applyExtraction(journalId, idx) {
-    const j = store.getActive('journal').find((x) => x.id === journalId);
-    const ex = j?.extractions?.[idx];
-    if (!ex) return;
-    if (ex.kind === 'person') {
-      await store.ensurePerson(ex.person || 'Friend', ex.text);
-      showToast(`Added thread to ${ex.person || 'Person'}.`);
-    } else if (ex.kind === 'quip') {
-      await store.addItem('vault', { text: ex.text, style: 'Deadpan' });
-      showToast('Saved to Quips.');
-    } else {
-      const st = await store.addItem('stories', {
-        title: ex.label, hook: ex.text, beats: ex.text, aiStatus: 'pending',
-        toldTo: [], crowd: 'Close Mates', retired: false, sr: { interval: 1, ease: 2.5, due: Date.now(), reps: 0 }
-      });
-      polishCapturedItem('stories', st.id, ex.text, null, (t) => showToast(`Polished "${t}"`));
-      showToast('Promoted to Stories.');
-    }
-    await store.updateItem('journal', journalId, { extractions: j.extractions.filter((_, i) => i !== idx) }, { saveRevision: false });
+    showToast('Saved to My Froze Moments — take your shot');
   },
 
-  // --- UNIFIED CARD DETAIL, EDIT, COMPRESSION & REVISIONS ---
-  openDetail(col, id) {
-    const item = store.getActive(col).find((i) => i.id === id);
-    if (!item) return;
+  // --- Bank & Details ---
+  setBankTab(t) { ui.bankTab = t; render(); },
+  setBankSort(s) { ui.bankSort = s; render(); },
+  setStoryFilter(f) { ui.storyFilter = f; render(); },
+  setJournalMonth(m) { ui.journalMonth = m; render(); },
+  setStoryComp(id, mode) { ui.storyComp[id] = mode; render(); },
 
-    const revHtml = (item.revisions || []).length ? `
-      <details class="pt-2 border-t border-borderWarm">
-        <summary class="text-xs font-semibold text-muted cursor-pointer">Edit History (${item.revisions.length})</summary>
-        <div class="space-y-1.5 mt-2">
-          ${item.revisions.map((r, idx) => `
-            <div class="flex items-center justify-between text-[11px] bg-canvas px-3 py-2 rounded-xl">
-              <span>${new Date(r.savedAt).toLocaleString()}</span>
-              <button onclick="app.revertCard('${col}','${id}',${idx})" class="text-accent font-semibold">Revert</button>
-            </div>
-          `).join('')}
+  openAddModal(col) {
+    const labels = { stories: 'New Story', pitches: 'New Note', people: 'New Person', vault: 'New Quip' };
+    openModal(`
+      <div class="col gap-3">
+        <div class="row-between">
+          <span class="fw-bold text-base">${labels[col] || 'Add Item'}</span>
+          <button onclick="app.closeModal(true)" class="icon-btn press" style="width:32px;height:32px">${IC.x}</button>
         </div>
-      </details>
-    ` : '';
+        ${col === 'vault' ? `
+          <div><label class="field-label">Line / Quip</label><textarea id="addMain" rows="3" placeholder="The line you want in your pocket..." class="field-area"></textarea></div>
+          <div><label class="field-label">Style</label><input id="addSub" type="text" value="Deadpan" class="field field-sm" /></div>
+        ` : col === 'people' ? `
+          <div><label class="field-label">Name</label><input id="addTitle" type="text" placeholder="e.g., Dave" class="field" /></div>
+          <div><label class="field-label">Context</label><input id="addSub" type="text" placeholder="Neighbour, coworker..." class="field field-sm" /></div>
+          <div><label class="field-label">First Open Thread</label><input id="addMain" type="text" placeholder="Renovating his kitchen" class="field" /></div>
+        ` : `
+          <div><label class="field-label">Title</label><input id="addTitle" type="text" placeholder="Short memorable title" class="field" /></div>
+          ${col === 'pitches' ? `<div><label class="field-label">Source (Optional)</label><input id="addSub" type="text" placeholder="Book, podcast, article..." class="field field-sm" /></div>` : ''}
+          <div><label class="field-label">${col === 'stories' ? 'Story Beats' : 'Hook / Key Takeaways'}</label><textarea id="addMain" rows="4" class="field-area"></textarea></div>
+        `}
+        <button onclick="app.saveNewItem('${col}')" class="btn btn-primary w-full press">Save</button>
+      </div>
+    `);
+  },
 
-    if (col === 'stories') {
-      openModal(`
-        <div class="space-y-3" oninput="app.markDirty()">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold uppercase text-accent">Story Detail</span>
-            <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
-          </div>
-          <input id="edTitle" value="${esc(item.title)}" class="w-full font-bold text-sm bg-canvas border border-borderWarm rounded-xl px-3 py-2" />
-          <input id="edTrigger" value="${esc(item.trigger || '')}" placeholder="Real-world conversational trigger" class="w-full text-xs bg-canvas border border-borderWarm rounded-xl px-3 py-2" />
-          <textarea id="edHook" rows="2" placeholder="Hook" class="w-full text-xs bg-canvas border border-borderWarm rounded-xl p-2.5">${esc(item.hook || '')}</textarea>
-          <textarea id="edBeats" rows="3" placeholder="Beats / Full story" class="w-full text-xs bg-canvas border border-borderWarm rounded-xl p-2.5">${esc(item.beats || '')}</textarea>
-          <div class="grid grid-cols-2 gap-2">
-            <select id="edCrowd" class="text-xs bg-canvas border border-borderWarm rounded-xl px-2.5 py-2">
-              ${['Close Mates', 'Safe for Work', 'Parents'].map((c) => `<option ${item.crowd === c ? 'selected' : ''}>${c}</option>`).join('')}
-            </select>
-            <input id="edToldTo" value="${esc((item.toldTo || []).join(', '))}" placeholder="Told to (comma separated)" class="text-xs bg-canvas border border-borderWarm rounded-xl px-2.5 py-2" />
-          </div>
-          ${item.compression ? `
-            <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3 text-xs space-y-1">
-              <div><strong>Tight (20s):</strong> ${esc(item.compression.tight)}</div>
-              <div><strong>1-Liner:</strong> ${esc(item.compression.oneLiner)}</div>
-            </div>
-          ` : ''}
-          <div class="flex gap-2">
-            <button onclick="app.saveDetail('stories','${id}')" class="flex-1 bg-ink text-white py-2.5 rounded-xl text-xs font-semibold press">Save Changes</button>
-            <button onclick="app.toggleRetire('${id}')" class="px-3 py-2.5 rounded-xl bg-stone-100 text-xs font-semibold press">${item.retired ? 'Unretire' : 'Hall of Fame'}</button>
-          </div>
-          <div class="flex items-center justify-between pt-1">
-            <button onclick="app.runCardDrill('stories','${id}')" class="text-xs font-semibold text-emerald-700 underline">🎙️ Practice Blind Tell</button>
-            <button onclick="app.deleteFromDetail('stories','${id}')" class="text-xs font-semibold text-red-600">Delete</button>
-          </div>
-          ${revHtml}
-        </div>
-      `, { dirtyGuard: true });
-      return;
-    }
-
-    if (col === 'pitches') {
-      openModal(`
-        <div class="space-y-3" oninput="app.markDirty()">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold uppercase text-accent">Note / Learning</span>
-            <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
-          </div>
-          <input id="edTitle" value="${esc(item.title)}" class="w-full font-bold text-sm bg-canvas border border-borderWarm rounded-xl px-3 py-2" />
-          <input id="edSource" value="${esc(item.source || '')}" placeholder="Source (Podcast, Book, Course)" class="w-full text-xs bg-canvas border border-borderWarm rounded-xl px-3 py-2" />
-          <textarea id="edHook" rows="2" placeholder="1-Sentence Pub Hook" class="w-full text-xs bg-canvas border border-borderWarm rounded-xl p-2.5">${esc(item.hook || '')}</textarea>
-          <textarea id="edTakeaways" rows="4" placeholder="Key takeaways (one per line)" class="w-full text-xs bg-canvas border border-borderWarm rounded-xl p-2.5">${esc((item.takeaways || []).join('\n'))}</textarea>
-          <button onclick="app.saveDetail('pitches','${id}')" class="w-full bg-ink text-white py-2.5 rounded-xl text-xs font-semibold press">Save Changes</button>
-          <div class="flex items-center justify-between pt-1">
-            <button onclick="app.runCardDrill('pitches','${id}')" class="text-xs font-semibold text-emerald-700 underline">🎙️ Feynman Teach-Back</button>
-            <button onclick="app.deleteFromDetail('pitches','${id}')" class="text-xs font-semibold text-red-600">Delete</button>
-          </div>
-          ${revHtml}
-        </div>
-      `, { dirtyGuard: true });
-      return;
-    }
-
-    if (col === 'people') {
-      const fresh = store.getActive('stories').filter((s) => !s.retired && !(s.toldTo || []).some((n) => n.toLowerCase() === item.name.toLowerCase()));
-      openModal(`
-        <div class="space-y-3" oninput="app.markDirty()">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold uppercase text-accent">Person</span>
-            <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
-          </div>
-          <input id="edName" value="${esc(item.name)}" class="w-full font-bold text-sm bg-canvas border border-borderWarm rounded-xl px-3 py-2" />
-          <textarea id="edThreads" rows="4" placeholder="Open life threads (one per line)" class="w-full text-xs bg-canvas border border-borderWarm rounded-xl p-2.5">${esc((item.threads || []).join('\n'))}</textarea>
-          <div class="text-xs text-muted"><strong>Fresh stories they haven't heard:</strong> ${fresh.slice(0, 4).map((s) => esc(s.title)).join(', ') || 'None yet'}</div>
-          <button onclick="app.saveDetail('people','${id}')" class="w-full bg-ink text-white py-2.5 rounded-xl text-xs font-semibold press">Save Changes</button>
-          <button onclick="app.deleteFromDetail('people','${id}')" class="text-xs font-semibold text-red-600">Delete</button>
-        </div>
-      `, { dirtyGuard: true });
-      return;
-    }
+  async saveNewItem(col) {
+    const title = ($('addTitle')?.value || '').trim();
+    const sub = ($('addSub')?.value || '').trim();
+    const main = ($('addMain')?.value || '').trim();
 
     if (col === 'vault') {
-      openModal(`
-        <div class="space-y-3" oninput="app.markDirty()">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold uppercase text-accent">Pocket Quip</span>
-            <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
-          </div>
-          <textarea id="edText" rows="3" class="w-full text-sm bg-canvas border border-borderWarm rounded-xl p-3">${esc(item.text)}</textarea>
-          <button onclick="app.saveDetail('vault','${id}')" class="w-full bg-ink text-white py-2.5 rounded-xl text-xs font-semibold press">Save</button>
-          <button onclick="app.deleteFromDetail('vault','${id}')" class="text-xs font-semibold text-red-600">Delete</button>
-        </div>
-      `, { dirtyGuard: true });
-      return;
+      if (!main) { showToast('Enter a quip first.'); return; }
+      await store.addItem('vault', { text: main, style: sub || 'Deadpan', pinnedSOS: false });
+    } else if (col === 'people') {
+      if (!title) { showToast('Enter a name first.'); return; }
+      const p = await store.ensurePerson(title, main);
+      if (sub && p) await store.updateItem('people', p.id, { context: sub }, { saveRevision: false });
+    } else if (col === 'stories') {
+      if (!title && !main) { showToast('Add a title or story beats.'); return; }
+      await store.addItem('stories', { title: title || main.slice(0, 40), hook: '', beats: main, punchline: '', trigger: '', crowd: 'Close Mates', retired: false, rawTranscript: '', compression: { full: main, tight: main, oneLiner: '' }, sr: defaultSR(), aiStatus: 'done' });
+    } else if (col === 'pitches') {
+      if (!title && !main) { showToast('Add a title or note.'); return; }
+      const lines = main.split('\n').map((l) => l.trim()).filter(Boolean);
+      await store.addItem('pitches', { title: title || main.slice(0, 40), source: sub, hook: lines[0] || '', dropInAngle: '', takeaways: lines, trigger: '', rawTranscript: '', sr: defaultSR(), aiStatus: 'done' });
+    }
+    forceCloseModal(false);
+    showToast('Added to Bank');
+  },
+
+  openDetail(col, id) { renderDetailModal(col, id); },
+
+  async saveDetail(col, id) {
+    const dateStr = $('edDate')?.value;
+    let createdAtPatch = {};
+    if (dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      if (y && m && d) createdAtPatch = { createdAt: new Date(y, m - 1, d, 12, 0, 0).getTime() };
+    }
+    const tags = ($('edTags')?.value || '')
+      .split(',')
+      .map((t) => t.replace(/^#/, '').trim().toLowerCase())
+      .filter(Boolean);
+
+    let patch = { ...createdAtPatch, tags };
+    if (col === 'vault') {
+      patch = { ...patch, text: ($('edText')?.value || '').trim(), style: ($('edStyle')?.value || 'Deadpan').trim() };
+    } else if (col === 'people') {
+      patch = { ...patch, name: ($('edName')?.value || '').trim(), context: ($('edContext')?.value || '').trim() };
+    } else if (col === 'journal') {
+      patch = { ...patch, title: ($('edTitle')?.value || '').trim(), body: ($('edBody')?.value || '').trim() };
+    } else if (col === 'stories') {
+      const cur = store.getActive('stories').find((x) => x.id === id);
+      const beats = ($('edBeats')?.value || '').trim();
+      const oneLiner = ($('edOneLiner')?.value || '').trim();
+      patch = {
+        ...patch,
+        title: ($('edTitle')?.value || '').trim(),
+        hook: ($('edHook')?.value || '').trim(),
+        beats,
+        punchline: ($('edPunch')?.value || '').trim(),
+        trigger: ($('edTrigger')?.value || '').trim(),
+        crowd: $('edCrowd')?.value || 'Close Mates',
+        compression: { ...(cur?.compression || {}), full: beats, oneLiner }
+      };
+    } else if (col === 'pitches') {
+      const takeaways = ($('edTakeaways')?.value || '').split('\n').map((l) => l.trim()).filter(Boolean);
+      patch = {
+        ...patch,
+        title: ($('edTitle')?.value || '').trim(),
+        source: ($('edSource')?.value || '').trim(),
+        hook: ($('edHook')?.value || '').trim(),
+        dropInAngle: ($('edDropIn')?.value || '').trim(),
+        takeaways,
+        trigger: ($('edTrigger')?.value || '').trim()
+      };
     }
 
-    openModal(`
-      <div class="space-y-3" oninput="app.markDirty()">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold uppercase text-accent">Daily Recap · ${fmtDate(item.createdAt)}</span>
-          <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
-        </div>
-        <input id="edTitle" value="${esc(item.title || '')}" class="w-full font-bold text-sm bg-canvas border border-borderWarm rounded-xl px-3 py-2" />
-        <textarea id="edBody" rows="6" class="w-full text-xs bg-canvas border border-borderWarm rounded-xl p-3 leading-relaxed">${esc(item.body || '')}</textarea>
-        <button onclick="app.saveDetail('journal','${id}')" class="w-full bg-ink text-white py-2.5 rounded-xl text-xs font-semibold press">Save Changes</button>
-        <button onclick="app.deleteFromDetail('journal','${id}')" class="text-xs font-semibold text-red-600">Delete</button>
-        ${revHtml}
-      </div>
-    `, { dirtyGuard: true });
-  },
-  markDirty() { ui.modalDirty = true; },
-  async saveDetail(col, id) {
-    const val = (elId) => (document.getElementById(elId)?.value || '').trim();
-    let patch = {};
-    if (col === 'stories') {
-      const toldTo = val('edToldTo').split(',').map((s) => s.trim()).filter(Boolean);
-      for (const name of toldTo) await store.ensurePerson(name);
-      patch = { title: val('edTitle'), trigger: val('edTrigger'), hook: val('edHook'), beats: val('edBeats'), crowd: val('edCrowd'), toldTo };
-    } else if (col === 'pitches') {
-      patch = { title: val('edTitle'), source: val('edSource'), hook: val('edHook'), takeaways: val('edTakeaways').split('\n').map((s) => s.trim()).filter(Boolean) };
-    } else if (col === 'people') {
-      patch = { name: val('edName'), threads: val('edThreads').split('\n').map((s) => s.trim()).filter(Boolean) };
-    } else if (col === 'vault') {
-      patch = { text: val('edText') };
-    } else {
-      patch = { title: val('edTitle'), body: val('edBody') };
-    }
-    await store.updateItem(col, id, patch);
+    await store.updateItem(col, id, patch, { saveRevision: true });
     ui.modalDirty = false;
-    closeModal();
-    showToast('Saved', { actionLabel: 'Undo', onAction: () => store.undoLast().then(() => showToast('Reverted')) });
+    forceCloseModal(false);
+    showUndoToast('Changes saved');
   },
-  async toggleRetire(id) {
-    const st = store.getActive('stories').find((s) => s.id === id);
-    if (!st) return;
-    await store.updateItem('stories', id, { retired: !st.retired }, { saveRevision: false });
-    closeModal();
-    showToast(st.retired ? 'Back in active rotation' : 'Moved to Hall of Fame');
-  },
-  async revertCard(col, id, idx) {
-    await store.revertRevision(col, id, idx);
-    showToast('Reverted to previous version');
-    this.openDetail(col, id);
-  },
-  async deleteFromDetail(col, id) {
+
+  async deleteItem(col, id) {
     await store.softDelete(col, id);
     ui.modalDirty = false;
-    closeModal();
-    showToast('Moved to Trash (30d)', { actionLabel: 'Undo', onAction: () => store.undoLast().then(() => showToast('Restored')) });
+    forceCloseModal(false);
+    showUndoToast('Moved to Trash');
   },
 
-  // --- SPAR, STREAMING RALLY, RAPID-FIRE 5 & WALK MODE ---
-  nextScenario() {
-    ui.scenario = null;
-    ui.sparHistory = [];
-    ui.sparAudit = null;
-    render();
-    if (ui.walkActive) this.runWalkStep();
+  async toggleRetire(id) {
+    const s = store.getActive('stories').find((x) => x.id === id);
+    if (!s) return;
+    await store.updateItem('stories', id, { retired: !s.retired }, { saveRevision: false });
+    forceCloseModal(false);
+    showToast(s.retired ? 'Restored to Active Stories' : 'Moved to Hall of Fame');
   },
-  async startSparVoice() {
+
+  async revertRev(col, id, idx) {
+    await store.revertRevision(col, id, idx);
+    ui.modalDirty = false;
+    renderDetailModal(col, id);
+    showToast('Revision restored');
+  },
+
+  async toggleThread(personId, threadId, reopenDetail = false) {
+    haptic(8);
+    await store.togglePersonThread(personId, threadId);
+    if (reopenDetail) renderDetailModal('people', personId);
+  },
+
+  async addThreadFromDetail(personId) {
+    const inp = $('newThreadInput');
+    const txt = (inp?.value || '').trim();
+    if (!txt) return;
+    await store.addPersonThread(personId, txt);
+    renderDetailModal('people', personId);
+  },
+
+  async mergePerson(sourceId) {
+    const targetId = $('mergeTargetSel')?.value;
+    if (!targetId) { showToast('Pick a person to merge into.'); return; }
+    const ok = await store.mergePeople(sourceId, targetId);
+    if (ok) {
+      ui.modalDirty = false;
+      renderDetailModal('people', targetId);
+      showToast('Profiles merged');
+    }
+  },
+
+  async togglePinSOS(id) {
+    haptic(8);
+    await store.togglePinSOS(id);
+    showToast('Updated SOS pins');
+  },
+
+  async copyText(txt) {
     try {
-      ui.recordingFor = 'spar';
-      ui.activeRecorder = await createAudioRecorder({
-        autoStopSilence: ui.walkActive,
-        onAutoStop: () => this.stopSparVoice()
-      });
-      render();
+      await navigator.clipboard.writeText(txt);
+      haptic(8);
+      showToast('Copied to clipboard');
     } catch (_) {
-      ui.recordingFor = null;
-      showToast('Mic permission denied.');
+      showToast('Copy unavailable in this browser');
     }
   },
-  async stopSparVoice() {
-    if (!ui.activeRecorder) return;
-    const rec = ui.activeRecorder;
-    ui.activeRecorder = null;
-    ui.recordingFor = null;
-    const res = await rec.stop();
-    render();
-    if (res?.blob) await this.runSparTurn('', res.blob);
+
+  copyStoryLine(id) {
+    const s = store.getActive('stories').find((x) => x.id === id);
+    if (!s) return;
+    const mode = ui.storyComp[id] || 'tight';
+    const text = mode === 'oneLiner' ? (s.compression?.oneLiner || s.punchline || s.hook) : mode === 'full' ? (s.compression?.full || s.beats) : (s.compression?.tight || s.hook || s.beats);
+    this.copyText(text || s.title);
   },
-  async submitSparText() {
-    const el = document.getElementById('sparInput');
-    const line = (el?.value || '').trim();
-    if (!line) return;
-    el.value = '';
-    await this.runSparTurn(line, null);
+
+  copyQuip(id) {
+    const v = store.getActive('vault').find((x) => x.id === id);
+    if (v) this.copyText(v.text);
   },
-  async runSparTurn(line, audioBlob) {
-    if (line) ui.sparHistory.push({ role: 'user', text: line });
-    ui.sparLoading = true;
-    render();
 
-    try {
-      const audit = await auditBanterLine(ui.scenario.setup, line, { audioBlob });
-      const finalLine = audit.transcript || line;
-      if (!line && finalLine) ui.sparHistory.push({ role: 'user', text: finalLine });
-      ui.sparAudit = { ...audit, userLine: finalLine };
-      ui.sparLoading = false;
-      render();
+  async shareItem(col, id) {
+    const it = store.getActive(col).find((x) => x.id === id);
+    if (!it) return;
+    const title = it.title || it.name || 'Flint Note';
+    const body = col === 'pitches'
+      ? `${title}${it.source ? ` (${it.source})` : ''}\n\n${it.hook || ''}\n${(it.takeaways || []).map((t) => `• ${t}`).join('\n')}`
+      : col === 'stories'
+        ? `${title}\n\n${it.compression?.tight || it.beats || ''}`
+        : col === 'people'
+          ? `${it.name}\n${(it.threads || []).filter((t) => !t.resolved).map((t) => `• ${t.text}`).join('\n')}`
+          : (it.body || it.text || '');
 
-      if (ui.sparMode === 'rally') {
-        const persona = PARTNER_PERSONAS.find((p) => p.id === ui.personaId) || PARTNER_PERSONAS[0];
-        ui.sparHistory.push({ role: 'partner', text: '...' });
-        const idx = ui.sparHistory.length - 1;
-        render();
-        const targetEl = document.getElementById(`sparMsg_${idx}`);
-        await streamPartnerReply(persona, ui.sparHistory.slice(0, idx), (full) => {
-          ui.sparHistory[idx].text = full;
-          if (targetEl) targetEl.textContent = full; // In-place DOM update, zero flicker
-        });
-      }
-
-      if (ui.walkActive) {
-        await speakText(`${audit.verdict}. ${audit.note}`);
-        if (ui.walkActive) setTimeout(() => this.nextScenario(), 1500);
-      }
-    } catch (err) {
-      ui.sparLoading = false;
-      render();
-      handleAIError(err);
+    if (navigator.share) {
+      try { await navigator.share({ title, text: body }); return; } catch (_) {}
     }
+    this.copyText(body);
   },
-  async saveAuditToVault() {
-    if (!ui.sparAudit?.userLine) return;
-    await store.addItem('vault', { text: ui.sparAudit.userLine, style: ui.sparAudit.witMuscle || 'Deadpan' });
-    showToast('Saved to Bank → Quips!');
-  },
-  async toggleWalkMode() {
-    ui.walkActive = !ui.walkActive;
-    if (ui.walkActive) {
-      await acquireWakeLock();
-      showToast('Walk Mode ON — hands-free');
-      this.runWalkStep();
+
+  // --- Warm-Up ---
+  openWarmUp(customCards = null) {
+    setSelfAudio(null);
+    ui.warmAudit = null;
+    ui.warmFlipped = false;
+    ui.warmIdx = 0;
+    if (customCards) {
+      ui.warmCards = customCards;
     } else {
-      await releaseWakeLock();
-      if (ui.activeRecorder) ui.activeRecorder.cancel();
-      ui.activeRecorder = null;
-      ui.recordingFor = null;
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      const due = getDueWarmUpCards();
+      ui.warmCards = due.length
+        ? due
+        : [
+            ...store.getActive('stories').filter((s) => !s.retired).map((item) => ({ col: 'stories', item })),
+            ...store.getActive('pitches').map((item) => ({ col: 'pitches', item }))
+          ].slice(0, 5);
     }
-    render();
-  },
-  async runWalkStep() {
-    if (!ui.scenario) pickScenario();
-    await speakText(ui.scenario.setup);
-    if (ui.walkActive) this.startSparVoice();
-  },
-  startRapid() {
-    ui.rapidQueue = [...BANTER_SCENARIOS.rapid].sort(() => Math.random() - 0.5).slice(0, 5);
-    ui.rapidAnswers = [];
-    this.nextRapidTick();
-  },
-  nextRapidTick() {
-    clearInterval(ui.rapidTimer);
-    if (!ui.rapidQueue.length) { render(); showToast('Rapid-Fire 5 complete!'); return; }
-    ui.rapidLeft = 5;
-    render();
-    document.getElementById('rapidInput')?.focus();
-    ui.rapidTimer = setInterval(() => {
-      ui.rapidLeft--;
-      const el = document.getElementById('rapidCountdown');
-      if (el) el.textContent = `${ui.rapidLeft}s`;
-      if (ui.rapidLeft <= 0) this.submitRapid();
-    }, 1000);
-  },
-  submitRapid() {
-    const val = (document.getElementById('rapidInput')?.value || '').trim();
-    const cur = ui.rapidQueue.shift();
-    if (cur) ui.rapidAnswers.push({ q: cur.setup, a: val });
-    this.nextRapidTick();
+    renderWarmUpModal();
   },
 
-  // --- 3-MIN WARM-UP (5-CARD CAP + BLIND TELL / FEYNMAN) ---
-  openWarmup(specific = null) {
-    const due = specific ? [specific] : [
-      ...store.getActive('stories').filter((s) => !s.retired).map((i) => ({ col: 'stories', item: i })),
-      ...store.getActive('pitches').map((i) => ({ col: 'pitches', item: i }))
-    ].filter((x) => !x.item.sr || x.item.sr.due <= Date.now()).slice(0, 5);
+  toggleWarmSilent() { ui.warmSilent = !ui.warmSilent; ui.warmFlipped = false; renderWarmUpModal(); },
+  warmUpFlip() { ui.warmFlipped = true; renderWarmUpModal(); },
 
-    if (!due.length) return showToast('All caught up! No cards due.');
-    const cur = due[0];
-    openModal(`
-      <div class="space-y-3">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold uppercase text-accent">${cur.col === 'stories' ? 'Trigger Recall' : 'Feynman Teach-Back'} (${due.length} left)</span>
-          <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
-        </div>
-        <div class="bg-canvas border border-borderWarm rounded-2xl p-4">
-          <p class="text-[11px] text-muted mb-1">${cur.col === 'stories' ? 'Real-World Cue' : 'Explain from memory in 30s'}</p>
-          <p class="text-sm font-bold">${esc(cur.item.trigger || cur.item.title)}</p>
-        </div>
-        <div class="flex gap-2">
-          <button id="warmupVoiceBtn" onclick="app.toggleWarmupVoice('${cur.col}','${cur.item.id}')" class="flex-1 bg-emerald-700 text-white py-2.5 rounded-xl text-xs font-semibold press">
-            🎙️ ${cur.col === 'stories' ? 'Blind Tell (Audio)' : 'Teach It Back (Audio)'}
-          </button>
-          <button onclick="document.getElementById('warmupReveal').classList.remove('hidden')" class="px-4 bg-stone-100 text-ink py-2.5 rounded-xl text-xs font-semibold press">Reveal</button>
-        </div>
-        <div id="warmupAiFeedback" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs space-y-1"></div>
-        <div id="warmupReveal" class="hidden bg-canvas border border-borderWarm rounded-2xl p-3.5 text-xs space-y-1.5">
-          <p><strong>${esc(cur.item.title)}</strong></p>
-          <p>${esc(cur.item.hook || cur.item.beats || '')}</p>
-          ${(cur.item.takeaways || []).length ? `<ul class="list-disc pl-4">${cur.item.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-        </div>
-        <div class="grid grid-cols-3 gap-2 pt-1">
-          <button onclick="app.gradeWarmup('${cur.col}','${cur.item.id}',1)" class="py-2.5 rounded-xl bg-red-50 text-red-700 text-xs font-semibold press">Blanked</button>
-          <button onclick="app.gradeWarmup('${cur.col}','${cur.item.id}',3)" class="py-2.5 rounded-xl bg-amber-50 text-amber-800 text-xs font-semibold press">Shaky</button>
-          <button onclick="app.gradeWarmup('${cur.col}','${cur.item.id}',5)" class="py-2.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold press">Nailed It</button>
-        </div>
-      </div>
-    `);
-  },
-  runCardDrill(col, id) {
-    const item = store.getActive(col).find((i) => i.id === id);
-    if (item) this.openWarmup({ col, item });
-  },
-  async toggleWarmupVoice(col, id) {
-    const btn = document.getElementById('warmupVoiceBtn');
-    const fb = document.getElementById('warmupAiFeedback');
-    if (ui.activeRecorder) {
-      const rec = ui.activeRecorder;
-      ui.activeRecorder = null;
-      ui.recordingFor = null;
-      btn.textContent = 'Analyzing delivery...';
-      const res = await rec.stop();
-      if (!res?.blob) return;
-      const item = store.getActive(col).find((i) => i.id === id);
-      fb.classList.remove('hidden');
-      fb.textContent = 'Coaching your delivery...';
+  async warmUpToggleMic() {
+    if (ui.recTarget === 'warmup' && ui.recCtrl) {
+      const ctrl = ui.recCtrl;
+      ui.recCtrl = null; ui.recTarget = null;
+      const blob = await ctrl.stop();
+      if (!blob) { renderWarmUpModal(); return; }
+      setSelfAudio(blob);
+      ui.warmLoading = true;
+      renderWarmUpModal();
       try {
-        if (col === 'stories') {
-          const ev = await evaluateBlindTell(item, res.blob, res.durationSec);
-          fb.innerHTML = `<div><strong>${ev.wpm} WPM</strong> · ${ev.fillers} fillers</div><div>${esc(ev.coachNote)}</div>`;
-        } else {
-          const ev = await evaluateFeynman(item, res.blob);
-          fb.innerHTML = `<div><strong>Nailed:</strong> ${esc((ev.nailed || []).join('; '))}</div><div><strong>Missed:</strong> ${esc((ev.missed || []).join('; '))}</div><div>${esc(ev.coachNote)}</div>`;
-        }
-        document.getElementById('warmupReveal')?.classList.remove('hidden');
+        const cur = ui.warmCards[ui.warmIdx];
+        ui.warmAudit = await auditWarmUp({ col: cur.col, item: cur.item, audioBlob: blob });
       } catch (err) {
-        fb.textContent = 'Error: ' + err.message;
+        showToast(err.message);
       }
-      btn.textContent = '🎙️ Try Again';
+      ui.warmLoading = false;
+      renderWarmUpModal();
       return;
     }
     try {
-      ui.recordingFor = 'warmup';
-      ui.activeRecorder = await createAudioRecorder();
-      btn.textContent = '⏹ Stop & Coach';
-      btn.classList.add('bg-red-600');
-    } catch (_) {
-      showToast('Mic permission denied.');
+      haptic(10);
+      ui.recTarget = 'warmup'; ui.recSeconds = 0;
+      ui.recCtrl = await startRecording({
+        onLevel: (lvl) => { const m = $('warmMeter'); if (m) m.style.width = `${Math.max(4, Math.round(lvl * 100))}%`; },
+        onTick: (sec) => { ui.recSeconds = sec; const t = $('warmTimer'); if (t) t.textContent = fmtSecs(sec); }
+      });
+      renderWarmUpModal();
+    } catch (errInfo) {
+      ui.recTarget = null; ui.recCtrl = null;
+      showMicErrorModal(errInfo);
     }
   },
-  async gradeWarmup(col, id, q) {
-    await store.recordRecall(col, id, q);
-    this.openWarmup();
-  },
 
-  // --- HEADING OUT (VENUE + PERSON + AUDIO BRIEFING + DEBRIEF) ---
-  openHeadingOut() {
-    const people = store.getActive('people');
-    const venue = VENUES.find((v) => v.id === ui.headingVenue) || VENUES[0];
-    const person = people.find((p) => p.id === ui.headingPersonId);
-
-    const stories = store.getActive('stories')
-      .filter((s) => !s.retired && venue.allowedCrowds.includes(s.crowd || 'Close Mates'))
-      .filter((s) => !person || !(s.toldTo || []).some((n) => n.toLowerCase() === person.name.toLowerCase()))
-      .slice(0, 3);
-    const pitch = store.getActive('pitches')[0];
-    const quip = store.getActive('vault')[0];
-
-    ui.briefingText = [
-      person ? `Seeing ${person.name}. Ask about: ${(person.threads || ['what is new'])[0]}.` : '',
-      stories[0] ? `Fresh story ready: ${stories[0].title}. Hook: ${stories[0].hook}.` : '',
-      pitch ? `Sharp note: ${pitch.title}. ${pitch.hook}.` : '',
-      quip ? `Pocket quip: ${quip.text}.` : ''
-    ].filter(Boolean).join(' ');
-
-    store.state.activeOuting = { venueId: venue.id, personId: person?.id || '', storyIds: stories.map((s) => s.id), startedAt: Date.now() };
-    store.save({ skipSync: true });
-
-    openModal(`
-      <div class="space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-base">Heading Out — Pocket Deck</h3>
-          <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <select onchange="app.setHeadingFilter('venue', this.value)" class="text-xs bg-canvas border border-borderWarm rounded-xl px-2.5 py-2">
-            ${VENUES.map((v) => `<option value="${v.id}" ${v.id === ui.headingVenue ? 'selected' : ''}>${v.label}</option>`).join('')}
-          </select>
-          <select onchange="app.setHeadingFilter('person', this.value)" class="text-xs bg-canvas border border-borderWarm rounded-xl px-2.5 py-2">
-            <option value="">Anyone</option>
-            ${people.map((p) => `<option value="${p.id}" ${p.id === ui.headingPersonId ? 'selected' : ''}>Seeing: ${esc(p.name)}</option>`).join('')}
-          </select>
-        </div>
-        <button onclick="app.playBriefing()" class="w-full bg-emerald-700 text-white py-2.5 rounded-xl text-xs font-semibold press">🔊 Play Audio Pre-Game Briefing</button>
-        <div class="space-y-2 text-xs">
-          ${person && (person.threads || []).length ? `<div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl"><strong>Ask ${esc(person.name)}:</strong> ${esc(person.threads[0])}</div>` : ''}
-          ${stories.map((s) => `<div class="p-3 bg-canvas border border-borderWarm rounded-xl"><strong>Story:</strong> ${esc(s.title)}<div class="text-muted mt-0.5">${esc(s.hook)}</div></div>`).join('')}
-          ${pitch ? `<div class="p-3 bg-canvas border border-borderWarm rounded-xl"><strong>Note:</strong> ${esc(pitch.title)}<div class="text-muted mt-0.5">${esc(pitch.hook)}</div></div>` : ''}
-          ${quip ? `<div class="p-3 bg-amber-50 border border-amber-200 rounded-xl"><strong>Quip:</strong> "${esc(quip.text)}"</div>` : ''}
-        </div>
-      </div>
-    `);
-  },
-  setHeadingFilter(kind, val) {
-    if (kind === 'venue') ui.headingVenue = val;
-    else ui.headingPersonId = val;
-    this.openHeadingOut();
-  },
-  playBriefing() {
-    if (!ui.briefingText) return showToast('Add a story or note first.');
-    speakText(ui.briefingText);
-  },
-  openDebrief() {
-    const outing = store.state.activeOuting;
-    if (!outing) return;
-    const person = store.getActive('people').find((p) => p.id === outing.personId);
-    const stories = store.getActive('stories').filter((s) => (outing.storyIds || []).includes(s.id));
-    openModal(`
-      <div class="space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-base">Post-Game Debrief</h3>
-          <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
-        </div>
-        <p class="text-xs text-muted">Tap any story you told${person ? ` to ${esc(person.name)}` : ''}:</p>
-        <div class="space-y-2">
-          ${stories.map((s) => `
-            <button onclick="app.markDebriefStory('${s.id}', '${esc(person?.name || 'Mates')}')" class="w-full text-left p-3 bg-canvas border border-borderWarm rounded-xl text-xs font-semibold press">✓ Told "${esc(s.title)}"</button>
-          `).join('') || `<p class="text-xs text-muted">No stories were prepped.</p>`}
-        </div>
-        <button onclick="app.finishDebrief()" class="w-full bg-ink text-white py-2.5 rounded-xl text-xs font-semibold press">Done</button>
-      </div>
-    `);
-  },
-  async markDebriefStory(storyId, personName) {
-    await store.markStoryToldTo(storyId, personName);
-    showToast(`Marked told to ${personName}`);
-  },
-  async finishDebrief() {
-    store.state.activeOuting = null;
-    await store.save({ skipSync: true });
-    closeModal();
-  },
-
-  // --- SOS RESCUE DRAWER, SEARCH, WEEKLY DIGEST & SETTINGS ---
-  openSOS() {
-    openModal(`
-      <div class="space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-base">SOS — Situation Rescue</h3>
-          <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
-        </div>
-        ${RESCUE_DRAWER.map((r) => `
-          <details class="bg-canvas border border-borderWarm rounded-2xl p-3.5" open>
-            <summary class="text-xs font-bold cursor-pointer">${esc(r.situation)}</summary>
-            <ul class="list-disc pl-4 mt-2 space-y-1 text-xs text-stone-700">${r.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
-          </details>
-        `).join('')}
-      </div>
-    `);
-  },
-  openSearch() {
-    openModal(`
-      <div class="space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-base">Search &amp; Ask My Bank</h3>
-          <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
-        </div>
-        <div class="flex gap-2">
-          <input id="globalSearchInput" type="text" placeholder="Search entries or ask a question..." oninput="app.runInstantSearch()"
-            class="flex-1 text-sm bg-canvas border border-borderWarm rounded-xl px-3 py-2 focus:outline-none focus:border-accent" />
-          <button onclick="app.runAskAI()" class="bg-ink text-white text-xs font-semibold px-3.5 rounded-xl press">Ask AI</button>
-        </div>
-        <div id="askAiResult" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs leading-relaxed whitespace-pre-wrap"></div>
-        <div id="searchResults" class="space-y-2 max-h-80 overflow-y-auto"></div>
-      </div>
-    `);
-    document.getElementById('globalSearchInput')?.focus();
-  },
-  runInstantSearch() {
-    const q = (document.getElementById('globalSearchInput')?.value || '').trim();
-    const box = document.getElementById('searchResults');
-    if (!box) return;
-    if (!q) { box.innerHTML = ''; return; }
-    const hits = store.searchRelevant(q, 15);
-    box.innerHTML = hits.map(({ col, item }) => `
-      <div onclick="app.openDetail('${col}','${item.id}')" class="p-2.5 bg-canvas border border-borderWarm rounded-xl text-xs cursor-pointer">
-        <span class="uppercase text-[10px] font-bold text-accent">${col}</span>
-        <div class="font-semibold mt-0.5">${esc(item.title || item.name || item.text)}</div>
-      </div>
-    `).join('') || `<p class="text-xs text-muted text-center py-4">No instant matches—try "Ask AI".</p>`;
-  },
-  async runAskAI() {
-    const q = (document.getElementById('globalSearchInput')?.value || '').trim();
-    const out = document.getElementById('askAiResult');
-    if (!q || !out) return;
-    out.classList.remove('hidden');
-    out.textContent = 'Searching your archive...';
-    try { await askMyBank(q, (full) => { out.textContent = full; }); }
-    catch (err) { out.textContent = 'Error: ' + err.message; handleAIError(err); }
-  },
-  async openWeeklyDigest() {
-    openModal(`
-      <div class="space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-base">Weekly Memory Digest</h3>
-          <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
-        </div>
-        <div id="digestBody" class="text-xs leading-relaxed whitespace-pre-wrap text-stone-700">Synthesizing your last 7 days...</div>
-      </div>
-    `);
+  async warmUpSubmitText() {
+    const txt = ($('warmTextInput')?.value || '').trim();
+    if (!txt) return;
+    ui.warmLoading = true;
+    renderWarmUpModal();
     try {
-      const text = await generateWeeklyDigest();
-      const el = document.getElementById('digestBody');
-      if (el) el.textContent = text;
+      const cur = ui.warmCards[ui.warmIdx];
+      ui.warmAudit = await auditWarmUp({ col: cur.col, item: cur.item, userRecall: txt });
     } catch (err) {
-      const el = document.getElementById('digestBody');
-      if (el) el.textContent = 'Error: ' + err.message;
-      handleAIError(err);
+      showToast(err.message);
+    }
+    ui.warmLoading = false;
+    renderWarmUpModal();
+  },
+
+  async warmUpRate(quality) {
+    const cur = ui.warmCards[ui.warmIdx];
+    if (cur) await store.recordRecall(cur.col, cur.item.id, quality);
+    haptic(10);
+    setSelfAudio(null);
+    ui.warmAudit = null;
+    ui.warmFlipped = false;
+    if (ui.warmIdx + 1 < ui.warmCards.length) {
+      ui.warmIdx += 1;
+      renderWarmUpModal();
+    } else {
+      ui.warmCards = [];
+      renderWarmUpModal();
     }
   },
+
+  // --- Heading Out ---
+  openHeadingOut() { renderHeadingOutModal(); },
+  setVenue(v) { ui.outingVenue = v; renderHeadingOutModal(); },
+  toggleOutingPerson(id) {
+    ui.outingPeople = ui.outingPeople.includes(id)
+      ? ui.outingPeople.filter((x) => x !== id)
+      : [...ui.outingPeople, id];
+    renderHeadingOutModal();
+  },
+
+  async runCatchMeUp(days) {
+    ui.outingCatchDays = days;
+    ui.outingCatchLoading = true;
+    renderHeadingOutModal();
+    try {
+      const res = await generateCatchMeUp(days);
+      ui.outingCatch = res.bullets || [];
+    } catch (err) {
+      showToast(err.message);
+    }
+    ui.outingCatchLoading = false;
+    renderHeadingOutModal();
+  },
+
+  rehearseTopStory(storyId) {
+    const s = store.getActive('stories').find((x) => x.id === storyId);
+    if (!s) return;
+    this.openWarmUp([{ col: 'stories', item: s }]);
+  },
+
+  async playOutingBrief() {
+    if (ui.outingPlaying) {
+      stopSpeaking();
+      ui.outingPlaying = false;
+      renderHeadingOutModal();
+      return;
+    }
+    const venue = VENUES.find((v) => v.id === ui.outingVenue) || VENUES[0];
+    const selectedPeople = store.getActive('people').filter((p) => ui.outingPeople.includes(p.id));
+    const stories = store.getActive('stories').filter((s) => !s.retired && venue.allowedCrowds.includes(s.crowd || 'Close Mates')).slice(0, 2);
+    const parts = [`Pocket brief for ${venue.label}.`];
+    for (const p of selectedPeople) {
+      const open = (p.threads || []).filter((t) => !t.resolved).map((t) => t.text).slice(0, 2);
+      if (open.length) parts.push(`Ask ${p.name} about: ${open.join(', ')}.`);
+    }
+    if (ui.outingCatch?.length) parts.push(`What you have been up to: ${ui.outingCatch.join('. ')}.`);
+    for (const s of stories) parts.push(`Story in your pocket: ${s.title}. ${s.compression?.oneLiner || s.hook || ''}`);
+    ui.outingPlaying = true;
+    renderHeadingOutModal();
+    await speakText(parts.join(' '));
+    ui.outingPlaying = false;
+    if (ui.modalOpen) renderHeadingOutModal();
+  },
+
+  // --- Weekly Digest & Monthly Snapshot ---
+  async openWeeklyDigest() {
+    openModal(`<div class="empty-state animate-pulse">Synthesizing your last 7 days...</div>`);
+    try {
+      const d = await generateWeeklyDigest();
+      ui.lastDigestText = `Weekly Digest — ${d.headline}\n\n${(d.highlights || []).map((h) => `• ${h}`).join('\n')}${d.topLine ? `\n\nIn one line: "${d.topLine}"` : ''}`;
+      openModal(`
+        <div class="col gap-3">
+          <div class="row-between">
+            <span class="fw-bold text-base">${esc(d.headline || 'Weekly Digest')}</span>
+            <div class="row gap-1">
+              <button onclick="app.shareDigest()" class="icon-btn press">${IC.share}</button>
+              <button onclick="app.closeModal(true)" class="icon-btn press">${IC.x}</button>
+            </div>
+          </div>
+          <ul style="margin:0;padding-left:18px" class="text-prose col gap-1">${(d.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
+          ${(d.openLoops || []).length ? `<div class="card-soft text-xs"><b>Open loops:</b> ${esc(d.openLoops.join(' · '))}</div>` : ''}
+          ${d.topLine ? `<div class="card-accent text-sm"><b>"How was your week?"</b><br/>"${esc(d.topLine)}"</div>` : ''}
+        </div>
+      `);
+    } catch (err) {
+      forceCloseModal(false);
+      showToast(err.message);
+    }
+  },
+
+  async openMonthlySnapshot(monthKey) {
+    openModal(`<div class="empty-state animate-pulse">Building ${esc(fmtMonthLabel(monthKey))} Snapshot...</div>`);
+    try {
+      const s = await generateMonthlySnapshot(monthKey);
+      ui.lastDigestText = `${fmtMonthLabel(monthKey)}: ${s.title}\n\n${(s.highlights || []).map((h) => `• ${h}`).join('\n')}${s.standoutLine ? `\n\nStandout: "${s.standoutLine}"` : ''}`;
+      openModal(`
+        <div class="col gap-3">
+          <div class="row-between">
+            <span class="fw-bold text-base">${esc(s.title || fmtMonthLabel(monthKey))}</span>
+            <div class="row gap-1">
+              <button onclick="app.shareDigest()" class="icon-btn press">${IC.share}</button>
+              <button onclick="app.closeModal(true)" class="icon-btn press">${IC.x}</button>
+            </div>
+          </div>
+          ${(s.themes || []).length ? `<div class="row-wrap gap-1">${s.themes.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+          <ul style="margin:0;padding-left:18px" class="text-prose col gap-1">${(s.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
+          ${s.standoutLine ? `<div class="card-soft text-sm"><b>Standout line:</b> "${esc(s.standoutLine)}"</div>` : ''}
+        </div>
+      `);
+    } catch (err) {
+      forceCloseModal(false);
+      showToast(err.message);
+    }
+  },
+
+  async shareDigest() {
+    if (!ui.lastDigestText) return;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Flint Digest', text: ui.lastDigestText }); return; } catch (_) {}
+    }
+    this.copyText(ui.lastDigestText);
+  },
+
+  // --- Spar (Snap, Rally, Walk Mode, Blitz 5) ---
+  setSparMode(m) {
+    if (ui.walkMode) this.toggleWalkMode();
+    ui.sparMode = m;
+    render();
+  },
+  setPersona(id) { ui.personaId = id; render(); },
+  setSnapCategory(c) {
+    ui.snapCategory = c;
+    this.nextScenario();
+  },
+  nextScenario() {
+    ui.currentScenario = pickSnapScenario(ui.snapCategory);
+    ui.snapFeedback = null;
+    ui.snapIsSecondTake = false;
+    ui.hotTakeTurn = 1;
+    ui.hotTakePushback = '';
+    setSelfAudio(null);
+    render();
+  },
+
+  async toggleSparMic() {
+    if (ui.recTarget === 'spar' && ui.recCtrl) {
+      haptic(10);
+      const ctrl = ui.recCtrl;
+      ui.recCtrl = null; ui.recTarget = null;
+      const blob = await ctrl.stop();
+      render();
+      if (!blob) return;
+      setSelfAudio(blob);
+      if (ui.sparMode === 'snap') await this.sendSnap(blob);
+      else if (ui.sparMode === 'rally') await this.sendRally(blob);
+      return;
+    }
+    try {
+      haptic(10);
+      ui.recTarget = 'spar'; ui.recSeconds = 0;
+      ui.recCtrl = await startRecording({
+        onLevel: (lvl) => { const m = $('sparMeter'); if (m) m.style.width = `${Math.max(4, Math.round(lvl * 100))}%`; },
+        onTick: (sec) => { ui.recSeconds = sec; const t = $('sparTimer'); if (t) t.textContent = fmtSecs(sec); }
+      });
+      render();
+    } catch (errInfo) {
+      ui.recTarget = null; ui.recCtrl = null;
+      showMicErrorModal(errInfo);
+    }
+  },
+
+  async sendSnap(audioBlob = null) {
+    const line = ($('snapInput')?.value || '').trim();
+    if (!line && !audioBlob) return;
+    ui.snapLoading = true;
+    render();
+    try {
+      const sc = ui.currentScenario;
+      const crutch = getActiveCrutch();
+      const muscle = getWeakestMuscle();
+      const res = await auditSnap({
+        category: sc.category || 'Volley',
+        setup: sc.setup,
+        userLine: line,
+        audioBlob,
+        personaId: ui.personaId,
+        constraint: CRUTCH_CONSTRAINTS[crutch],
+        muscleCue: `${muscle.id}: ${muscle.cue}`,
+        scenarioMeta: sc,
+        isSecondTake: ui.snapIsSecondTake,
+        prevFeedback: ui.snapFeedback?.coachNote || '',
+        hotTakeTurn: 1
+      });
+      ui.snapFeedback = res;
+      ui.snapIsSecondTake = false;
+      ui.hotTakeTurn = 1;
+      ui.hotTakePushback = sc.category === 'Hot Take' ? (res.pushbackLine || '') : '';
+      if (res.detectedCrutch && store.state.profile.crutches[res.detectedCrutch] !== undefined) {
+        store.state.profile.crutches[res.detectedCrutch] += 1;
+      }
+      if (res.usedMuscle && store.state.profile.witMuscles[res.usedMuscle] !== undefined) {
+        store.state.profile.witMuscles[res.usedMuscle] += 1;
+      }
+      if (sc.category === 'My Froze Moments' && res.verdict === 'good') {
+        await store.addStaircase(sc.setup, res.transcript || line);
+      }
+      await store.save({ background: true });
+    } catch (err) {
+      showToast(err.message);
+    }
+    ui.snapLoading = false;
+    render();
+  },
+
+  async sendHotTakeTurn2() {
+    const line = ($('hotTake2Input')?.value || '').trim();
+    if (!line) return;
+    ui.snapLoading = true;
+    render();
+    try {
+      const sc = ui.currentScenario;
+      const res = await auditSnap({
+        category: 'Hot Take',
+        setup: sc.setup,
+        userLine: line,
+        personaId: ui.personaId,
+        hotTakeTurn: 2,
+        hotTakePushback: ui.hotTakePushback
+      });
+      ui.snapFeedback = res;
+      ui.hotTakeTurn = 2;
+      ui.hotTakePushback = '';
+    } catch (err) {
+      showToast(err.message);
+    }
+    ui.snapLoading = false;
+    render();
+  },
+
+  startSecondTake() {
+    haptic(10);
+    ui.snapIsSecondTake = true;
+    render();
+    setTimeout(() => $('snapInput')?.focus(), 40);
+  },
+
+  playSelfAudio() {
+    if (!ui.selfAudioUrl) return;
+    const a = new Audio(ui.selfAudioUrl);
+    a.play().catch(() => {});
+  },
+
+  async saveQuipQuick(source) {
+    let text = '';
+    let style = 'Deadpan';
+    if (source === 'snap' && ui.snapFeedback) {
+      text = ui.snapFeedback.tighterVersion || ui.snapFeedback.transcript || '';
+      style = ui.snapFeedback.usedMuscle || ui.snapFeedback.structureTag || 'Deadpan';
+    } else if (source === 'rally' && ui.rallyDebrief) {
+      text = ui.rallyDebrief.saveableQuip || ui.rallyDebrief.bestLine || '';
+      style = ui.rallyDebrief.usedMuscle || 'Callback';
+    } else if (source === 'blitz' && ui.blitzResult) {
+      text = ui.blitzResult.bestLine || '';
+      style = 'Blitz Instinct';
+    }
+    if (!text) return;
+    await store.addItem('vault', { text, style, pinnedSOS: false });
+    haptic(10);
+    showToast('Saved to Quips');
+  },
+
+  async sendRally(audioBlob = null) {
+    const line = ($('rallyInput')?.value || '').trim();
+    if (!line && !audioBlob) return;
+    ui.rallyLoading = true;
+    render();
+    try {
+      const res = await stepRally({
+        setup: ui.rallyScenario.setup,
+        history: ui.rallyHistory,
+        userLine: line,
+        audioBlob,
+        personaId: ui.personaId,
+        turnNumber: ui.rallyTurn
+      });
+      ui.rallyHistory.push({ role: 'user', text: res.transcript || line });
+      if (res.partnerReply) ui.rallyHistory.push({ role: 'partner', text: res.partnerReply });
+      ui.rallyMicroCue = res.microCue || '';
+      if (res.debrief) {
+        ui.rallyDebrief = res.debrief;
+        if (res.debrief.usedMuscle && store.state.profile.witMuscles[res.debrief.usedMuscle] !== undefined) {
+          store.state.profile.witMuscles[res.debrief.usedMuscle] += 1;
+          await store.save({ background: true });
+        }
+      } else {
+        ui.rallyTurn += 1;
+      }
+    } catch (err) {
+      showToast(err.message);
+    }
+    ui.rallyLoading = false;
+    render();
+  },
+
+  newRally() {
+    ui.rallyScenario = pickRallyScenario();
+    ui.rallyHistory = [];
+    ui.rallyTurn = 1;
+    ui.rallyMicroCue = '';
+    ui.rallyDebrief = null;
+    render();
+  },
+
+  // --- Walk Mode (Bluetooth-Safe State Machine + Tap Fallback) ---
+  async toggleWalkMode() {
+    if (ui.walkMode) {
+      ui.walkMode = false;
+      ui.walkState = 'idle';
+      stopSpeaking();
+      if (ui.walkCtrl) { ui.walkCtrl.cancel(); ui.walkCtrl = null; }
+      render();
+      return;
+    }
+    ui.walkMode = true;
+    ui.walkState = 'speaking';
+    render();
+    await this._runWalkCycle();
+  },
+
+  async _runWalkCycle() {
+    if (!ui.walkMode) return;
+    ui.walkState = 'speaking';
+    render();
+    await speakText(ui.currentScenario.setup, { personaId: ui.personaId });
+    if (!ui.walkMode) return;
+
+    ui.walkState = 'listening';
+    render();
+    try {
+      ui.walkCtrl = await startHandsFreeTurn({
+        onAutoStop: async (blob) => {
+          ui.walkCtrl = null;
+          if (!ui.walkMode || !blob) return;
+          ui.walkState = 'coaching';
+          setSelfAudio(blob);
+          render();
+          await this.sendSnap(blob);
+          if (!ui.walkMode) return;
+          const spoken = [ui.snapFeedback?.coachNote, ui.snapFeedback?.tighterVersion ? `Tighter cut: ${ui.snapFeedback.tighterVersion}` : ''].filter(Boolean).join('. ');
+          await speakText(spoken, { personaId: ui.personaId });
+          if (!ui.walkMode) return;
+          this.nextScenario();
+          this._runWalkCycle();
+        }
+      });
+    } catch (errInfo) {
+      ui.walkState = 'idle';
+      render();
+      showMicErrorModal(errInfo);
+    }
+  },
+
+  async walkManualTalk() {
+    if (ui.walkCtrl) {
+      const c = ui.walkCtrl; ui.walkCtrl = null;
+      const blob = await c.stop();
+      if (blob) {
+        ui.walkState = 'coaching';
+        setSelfAudio(blob);
+        render();
+        await this.sendSnap(blob);
+      }
+      return;
+    }
+    this._runWalkCycle();
+  },
+
+  // --- Blitz 5 ---
+  setBlitzInput(mode) { if (ui.blitzPhase === 'idle') { ui.blitzInput = mode; render(); } },
+
+  async startBlitz() {
+    const shuffled = [...BANTER_SCENARIOS.rapid].sort(() => Math.random() - 0.5).slice(0, 5);
+    ui.blitzPrompts = shuffled;
+    ui.blitzIndex = 0;
+    ui.blitzRecords = [];
+    ui.blitzResult = null;
+    ui.blitzPhase = 'running';
+    await this._runBlitzStep();
+  },
+
+  async _runBlitzStep() {
+    clearInterval(ui.blitzTimer);
+    if (ui.blitzIndex >= ui.blitzPrompts.length) {
+      await this._finishBlitz();
+      return;
+    }
+    const maxT = ui.blitzInput === 'voice' ? 6 : 10;
+    ui.blitzLeft = maxT;
+    render();
+    haptic(10);
+
+    if (ui.blitzInput === 'voice') {
+      try {
+        ui.recTarget = 'blitz';
+        ui.recCtrl = await startRecording({
+          onLevel: (lvl) => { const m = $('blitzMeter'); if (m) m.style.width = `${Math.max(4, Math.round(lvl * 100))}%`; },
+          maxSeconds: maxT + 2
+        });
+      } catch (errInfo) {
+        ui.blitzInput = 'type';
+        ui.recTarget = null; ui.recCtrl = null;
+        showMicErrorModal(errInfo);
+        render();
+      }
+    } else {
+      setTimeout(() => $('blitzInput')?.focus(), 30);
+    }
+
+    ui.blitzTimer = setInterval(() => {
+      ui.blitzLeft -= 1;
+      const clk = $('blitzClock');
+      const bar = $('blitzBar');
+      if (clk) clk.textContent = `${Math.max(0, ui.blitzLeft)}s`;
+      if (bar) bar.style.width = `${Math.max(0, Math.round((ui.blitzLeft / maxT) * 100))}%`;
+      if (ui.blitzLeft <= 0) this.blitzSubmit();
+    }, 1000);
+  },
+
+  async blitzSubmit(skipped = false) {
+    clearInterval(ui.blitzTimer);
+    const prompt = ui.blitzPrompts[ui.blitzIndex]?.setup || '';
+    let answer = '';
+    let blob = null;
+    if (ui.blitzInput === 'voice' && ui.recCtrl) {
+      const c = ui.recCtrl; ui.recCtrl = null; ui.recTarget = null;
+      blob = skipped ? (c.cancel(), null) : await c.stop();
+    } else {
+      answer = skipped ? '' : ($('blitzInput')?.value || '').trim();
+    }
+    ui.blitzRecords.push({ prompt, answer, blob });
+    ui.blitzIndex += 1;
+    await this._runBlitzStep();
+  },
+
+  blitzSkip() { this.blitzSubmit(true); },
+
+  async _finishBlitz() {
+    ui.blitzPhase = 'grading';
+    render();
+    try {
+      const pairs = [];
+      for (const rec of ui.blitzRecords) {
+        let ans = rec.answer;
+        if (!ans && rec.blob && rec.blob.size > 0) {
+          try { ans = await transcribeQuickAudio(rec.blob); } catch (_) { ans = ''; }
+        }
+        pairs.push({ prompt: rec.prompt, answer: ans });
+      }
+      ui.blitzResult = await gradeBlitz5({ pairs });
+      ui.blitzPhase = 'done';
+    } catch (err) {
+      ui.blitzPhase = 'idle';
+      showToast(err.message);
+    }
+    render();
+  },
+
+  resetBlitz() {
+    clearInterval(ui.blitzTimer);
+    stopActiveRecording(true);
+    ui.blitzPhase = 'idle';
+    ui.blitzResult = null;
+    render();
+  },
+
+  // --- Header Modals: SOS, Search, Settings ---
+  openSOS() {
+    const pinned = store.getActive('vault').filter((v) => v.pinnedSOS);
+    openModal(`
+      <div class="col gap-3">
+        <div class="row-between">
+          <span class="fw-bold text-base">SOS · Pocket Rescue</span>
+          <button onclick="app.closeModal(true)" class="icon-btn press" style="width:32px;height:32px">${IC.x}</button>
+        </div>
+        ${pinned.length ? `
+          <div class="col gap-2">
+            <span class="section-kicker text-accent">Your Pinned Quips</span>
+            ${pinned.map((v) => `
+              <div onclick="app.copyQuip('${v.id}')" class="card-accent card-tap row-between gap-2 press">
+                <span class="text-sm fw-semi">"${esc(v.text)}"</span>
+                ${IC.copy}
+              </div>`).join('')}
+          </div>` : ''}
+        ${RESCUE_DRAWER.map((sec) => `
+          <div class="card-soft col gap-1">
+            <div class="text-xs fw-bold text-accent">${esc(sec.situation)}</div>
+            ${sec.lines.map((l) => `<div class="text-sm">• ${esc(l)}</div>`).join('')}
+          </div>`).join('')}
+      </div>
+    `);
+  },
+
+  openSearch() {
+    ui.searchAI = null;
+    renderSearchModal();
+  },
+
+  runLocalSearch(q) {
+    ui.searchQuery = q;
+    const list = $('searchLocalList');
+    if (!list) return;
+    const hits = q.trim() ? store.searchRelevant(q, 15) : [];
+    list.innerHTML = !q.trim()
+      ? `<div class="text-xs text-muted text-center">Try a month ("January 2027"), "this week", a person's name, or any topic.</div>`
+      : !hits.length
+        ? `<div class="empty-state">No local matches for "${esc(q)}".</div>`
+        : hits.map(({ col, item }) => `
+            <div onclick="app.openDetail('${col}','${item.id}')" class="card-soft card-tap col gap-1 press">
+              <div class="row-between gap-2">
+                <span class="fw-bold text-sm truncate">${esc(item.title || item.name || item.text || 'Entry')}</span>
+                <span class="text-xs text-muted shrink-0">${esc(fmtDate(item.createdAt))}</span>
+              </div>
+              <div class="text-xs text-muted clamp-2">${esc(item.body || item.hook || item.beats || item.text || (item.threads || []).map((t) => t.text).join(' · '))}</div>
+            </div>`).join('');
+  },
+
+  async runAskBank() {
+    const q = ($('searchInput')?.value || ui.searchQuery || '').trim();
+    if (!q) return;
+    ui.searchQuery = q;
+    ui.searchLoading = true;
+    renderSearchModal();
+    try {
+      ui.searchAI = await askMyBank(q);
+    } catch (err) {
+      showToast(err.message);
+    }
+    ui.searchLoading = false;
+    renderSearchModal();
+  },
+
   openSettings() {
     const s = store.state.settings;
     const trash = store.getTrash();
+    const nudge = store.needsBackupNudge();
     openModal(`
-      <div class="space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-base">Settings <span class="text-xs font-normal text-muted">Flint ${APP_VERSION}</span></h3>
-          <button onclick="app.closeModal()" class="text-muted text-sm p-1">✕</button>
+      <div class="col gap-3">
+        <div class="row-between">
+          <span class="fw-bold text-base">Settings</span>
+          <button onclick="app.closeModal(true)" class="icon-btn press" style="width:32px;height:32px">${IC.x}</button>
         </div>
 
-        <div class="space-y-2">
-          <label class="text-xs font-semibold block">Gemini API Key</label>
-          <div class="flex gap-2">
-            <input id="setApiKey" type="password" value="${esc(s.apiKey)}" placeholder="AIza..." class="flex-1 text-xs bg-canvas border border-borderWarm rounded-xl px-3 py-2" />
-            <button onclick="app.runDiagnostics()" class="bg-stone-100 text-ink text-xs font-semibold px-3 rounded-xl press">Test</button>
+        ${nudge ? `<div class="card-warn text-xs"><b>Backup nudge:</b> You have ${store.getTotalActiveCount()} entries and no backup in 14+ days. Export JSON or connect Gist below.</div>` : ''}
+
+        <div class="col gap-2">
+          <label class="field-label">Gemini API Key</label>
+          <div class="row gap-1">
+            <input id="setApiKey" type="password" value="${esc(s.apiKey)}" placeholder="AIza..." class="field field-sm flex-1" />
+            <button onclick="app.testApi()" class="btn btn-soft btn-sm press">Test</button>
           </div>
-          <p id="diagOut" class="text-[11px] text-muted"></p>
+          <div id="apiTestOut" class="text-xs text-muted"></div>
         </div>
 
-        <div class="space-y-2 pt-2 border-t border-borderWarm">
-          <label class="text-xs font-semibold block">Private GitHub Gist Auto-Sync (Optional)</label>
-          <input id="setGistToken" type="password" value="${esc(s.gistToken)}" placeholder="ghp_... (gist scope only)" class="w-full text-xs bg-canvas border border-borderWarm rounded-xl px-3 py-2" />
-          <div class="flex gap-2">
-            <button onclick="app.triggerSync()" class="flex-1 bg-stone-100 text-xs font-semibold py-2 rounded-xl press">Sync Now</button>
-            <button onclick="app.triggerRestore()" class="flex-1 bg-stone-100 text-xs font-semibold py-2 rounded-xl press">Restore Gist</button>
+        <div class="col gap-2 sep">
+          <label class="field-label">Appearance</label>
+          <div class="seg">
+            ${[['system', 'System'], ['light', 'Stone Light'], ['dark', 'Obsidian Dark']].map(([id, lbl]) => `
+              <button onclick="app.setTheme('${id}')" class="seg-btn ${s.theme === id ? 'active' : ''}">${lbl}</button>
+            `).join('')}
           </div>
-          <div class="flex gap-2 pt-1">
-            <button onclick="app.downloadBackup()" class="flex-1 bg-canvas border border-borderWarm text-xs font-semibold py-2 rounded-xl press">Download JSON</button>
-            <label class="flex-1 bg-canvas border border-borderWarm text-xs font-semibold py-2 rounded-xl text-center cursor-pointer press">
-              Import JSON <input type="file" accept=".json" onchange="app.importBackupFile(this.files[0])" class="hidden" />
+        </div>
+
+        <div class="col gap-2 sep">
+          <label class="field-label">Voice &amp; Wit Calibration</label>
+          <div class="row-wrap gap-1">
+            ${VOICE_STYLES.map((v) => `
+              <button onclick="app.setVoiceStyle('${v.id}')" class="pill ${s.voiceStyle === v.id ? 'active' : ''} press">${esc(v.label)}</button>
+            `).join('')}
+          </div>
+          <label class="row-between card-soft text-xs mt-1" style="cursor:pointer">
+            <span><b>Expressive AI Voice</b> (Walk Mode &amp; Briefings)<br/><span class="text-muted">Uses Gemini TTS (~$0.003/10s); falls back offline</span></span>
+            <input type="checkbox" ${s.expressiveVoice ? 'checked' : ''} onchange="app.toggleExpressiveVoice(this.checked)" />
+          </label>
+        </div>
+
+        <div class="col gap-2 sep">
+          <span class="section-kicker">Private GitHub Gist Two-Way Sync</span>
+          <input id="setGistToken" type="password" value="${esc(s.gistToken)}" placeholder="GitHub Personal Access Token (gist scope)" class="field field-sm" />
+          <input id="setGistId" type="text" value="${esc(s.gistId)}" placeholder="Gist ID (auto-filled on first sync)" class="field field-sm" />
+          <div class="grid-2 gap-1">
+            <button onclick="app.syncGistNow()" class="btn btn-soft btn-sm press">Sync Now</button>
+            <button onclick="app.pullGistNow()" class="btn btn-soft btn-sm press">Pull &amp; Merge</button>
+          </div>
+          ${s.lastSync ? `<div class="text-xs text-muted">Last synced: ${esc(fmtDate(s.lastSync))}</div>` : ''}
+        </div>
+
+        <div class="col gap-2 sep">
+          <span class="section-kicker">Backups &amp; Recovery</span>
+          <div class="grid-3 gap-1">
+            <button onclick="app.exportJSON()" class="btn btn-soft btn-sm press">JSON</button>
+            <button onclick="app.exportMD()" class="btn btn-soft btn-sm press">Markdown</button>
+            <label class="btn btn-soft btn-sm press" style="cursor:pointer">
+              Import
+              <input type="file" accept=".json" class="hidden" onchange="app.importBackupFile(this.files[0])" />
             </label>
           </div>
-          ${s.lastSync ? `<p class="text-[11px] text-muted">Last synced: ${new Date(s.lastSync).toLocaleString()}</p>` : ''}
+          <button onclick="app.recoverV3()" class="btn btn-warn-soft btn-sm w-full press">Scan &amp; Recover v3.2 Data</button>
         </div>
 
-        <div class="space-y-2 pt-2 border-t border-borderWarm">
-          <label class="text-xs font-semibold block">Privacy</label>
-          <div class="flex items-center justify-between text-xs">
-            <span>Blur Journal entries by default</span>
+        <div class="col gap-2 sep">
+          <span class="section-kicker">Privacy</span>
+          <div class="row gap-1">
+            <input id="setPin" type="password" inputmode="numeric" maxlength="4" value="${esc(s.pin)}" placeholder="4-digit PIN (auto-locks after 5m)" class="field field-sm flex-1" />
+          </div>
+          <label class="row-between text-xs" style="cursor:pointer">
+            <span>Blur Journal text previews</span>
             <input id="setBlur" type="checkbox" ${s.blurJournal ? 'checked' : ''} />
-          </div>
-          <input id="setPin" type="password" inputmode="numeric" maxlength="4" value="${esc(s.pin)}" placeholder="Optional 4-digit PIN" class="w-full text-xs bg-canvas border border-borderWarm rounded-xl px-3 py-2" />
+          </label>
         </div>
 
-        <button onclick="app.saveSettings()" class="w-full bg-ink text-white py-2.5 rounded-xl text-xs font-semibold press">Save Settings</button>
+        ${trash.length ? `
+          <details class="acc sep">
+            <summary class="text-xs fw-semi text-muted"><span>Trash (${trash.length} · kept 30 days)</span>${IC.chev}</summary>
+            <div class="col gap-1 mt-2">
+              ${trash.map(({ collection, item }) => `
+                <div class="row-between card-soft text-xs">
+                  <span class="truncate">${esc(item.title || item.name || item.text || 'Item')}</span>
+                  <button onclick="app.restoreTrash('${collection}','${item.id}')" class="text-accent fw-bold press">Restore</button>
+                </div>`).join('')}
+            </div>
+          </details>` : ''}
 
-        <div class="pt-2 border-t border-borderWarm">
-          <h4 class="text-xs font-semibold text-muted mb-2">30-Day Trash (${trash.length})</h4>
-          <div class="space-y-1.5 max-h-36 overflow-y-auto">
-            ${trash.length ? trash.map(({ collection, item }) => `
-              <div class="flex items-center justify-between text-xs bg-canvas px-3 py-2 rounded-xl">
-                <span class="truncate pr-2">${esc(item.title || item.name || item.text)}</span>
-                <button onclick="app.restoreTrash('${collection}', '${item.id}')" class="text-accent font-semibold shrink-0">Restore</button>
-              </div>
-            `).join('') : `<p class="text-[11px] text-muted">Trash is empty.</p>`}
-          </div>
-        </div>
+        <button onclick="app.saveSettings()" class="btn btn-primary w-full press">Save Settings</button>
+        <div class="text-center text-xs text-muted">Flint ${APP_VERSION} · Local-First IndexedDB</div>
       </div>
     `);
   },
+
   async saveSettings() {
-    store.state.settings.apiKey = document.getElementById('setApiKey').value.trim();
-    store.state.settings.gistToken = document.getElementById('setGistToken').value.trim();
-    store.state.settings.blurJournal = document.getElementById('setBlur').checked;
-    store.state.settings.pin = document.getElementById('setPin').value.trim();
-    await store.save();
-    closeModal();
-    showToast('Settings saved.');
+    store.state.settings.apiKey = ($('setApiKey')?.value || '').trim();
+    store.state.settings.gistToken = ($('setGistToken')?.value || '').trim();
+    store.state.settings.gistId = ($('setGistId')?.value || '').trim();
+    store.state.settings.pin = ($('setPin')?.value || '').replace(/\D/g, '').slice(0, 4);
+    store.state.settings.blurJournal = Boolean($('setBlur')?.checked);
+    await store.save({ skipSync: true });
+    forceCloseModal(false);
+    showToast('Settings saved');
+    if (store.state.settings.apiKey) processAIQueue();
   },
-  async runDiagnostics() {
-    store.state.settings.apiKey = document.getElementById('setApiKey').value.trim();
-    const out = document.getElementById('diagOut');
-    out.textContent = 'Testing Gemini...';
+
+  async testApi() {
+    store.state.settings.apiKey = ($('setApiKey')?.value || '').trim();
+    await store.save({ skipSync: true, background: true });
+    const out = $('apiTestOut');
+    if (out) out.textContent = 'Testing connection...';
     const res = await testConnection();
-    out.textContent = res.ok ? `✅ Connected (${res.ms}ms · ${res.model})` : `❌ ${res.error}`;
+    if (out) {
+      out.className = `text-xs fw-semi ${res.ok ? 'text-ok' : 'text-danger'}`;
+      out.textContent = res.ok ? `Connected (${res.model} · ${res.latencyMs}ms)` : res.error;
+    }
   },
-  async triggerSync() {
-    store.state.settings.gistToken = document.getElementById('setGistToken').value.trim();
+
+  async setTheme(pref) {
+    store.state.settings.theme = pref;
+    store.applyTheme(pref);
+    await store.save({ skipSync: true, background: true });
+    this.openSettings();
+  },
+
+  async setVoiceStyle(id) {
+    store.state.settings.voiceStyle = id;
+    await store.save({ skipSync: true, background: true });
+    this.openSettings();
+  },
+
+  async toggleExpressiveVoice(val) {
+    store.state.settings.expressiveVoice = Boolean(val);
+    await store.save({ skipSync: true, background: true });
+  },
+
+  async syncGistNow() {
+    store.state.settings.gistToken = ($('setGistToken')?.value || '').trim();
+    store.state.settings.gistId = ($('setGistId')?.value || '').trim();
+    await store.save({ skipSync: true, background: true });
+    showToast('Syncing with GitHub Gist...');
     const res = await store.syncToGist();
-    showToast(res.ok ? 'Backed up to private Gist!' : 'Sync error: ' + res.error);
+    showToast(res.ok ? 'Synced cleanly' : `Sync failed: ${res.error}`);
+    if (res.ok) this.openSettings();
   },
-  async triggerRestore() {
-    store.state.settings.gistToken = document.getElementById('setGistToken').value.trim();
-    const res = await store.restoreFromGist();
-    showToast(res.ok ? 'Restored & merged from Gist!' : 'Restore error: ' + res.error);
-    if (res.ok) closeModal();
+
+  async pullGistNow() {
+    store.state.settings.gistToken = ($('setGistToken')?.value || '').trim();
+    store.state.settings.gistId = ($('setGistId')?.value || '').trim();
+    await store.save({ skipSync: true, background: true });
+    showToast('Pulling from GitHub Gist...');
+    const res = await store.pullFromGist();
+    showToast(res.ok ? 'Merged remote archive' : `Pull failed: ${res.error}`);
+    if (res.ok) { forceCloseModal(false); render(); }
   },
-  downloadBackup() {
+
+  async exportJSON() {
     const blob = new Blob([JSON.stringify(store.getSanitizedBackup(), null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `flint-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `flint-backup-${localDateKey()}.json`;
     a.click();
-    showToast('Backup downloaded (API keys stripped).');
+    URL.revokeObjectURL(a.href);
+    store.state.settings.lastExport = Date.now();
+    await store.save({ skipSync: true, background: true });
+    showToast('JSON backup downloaded');
   },
+
+  async exportMD() {
+    const blob = new Blob([store.exportMarkdown()], { type: 'text/markdown' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `flint-archive-${localDateKey()}.md`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    store.state.settings.lastExport = Date.now();
+    await store.save({ skipSync: true, background: true });
+    showToast('Markdown archive downloaded');
+  },
+
   async importBackupFile(file) {
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
       await store.importBackup(data);
-      closeModal();
-      showToast('Backup imported & merged!');
+      forceCloseModal(false);
+      render();
+      showToast('Backup imported & merged');
     } catch (_) {
-      showToast('Invalid JSON backup file.');
+      showToast('Invalid JSON backup file');
     }
   },
+
+  async recoverV3() {
+    const res = await store.recoverLegacyLocalStorage();
+    if (res.recovered > 0) {
+      forceCloseModal(false);
+      render();
+      showToast(`Recovered ${res.recovered} items from v3.2!`);
+    } else {
+      showToast(`No v3 data found. Keys: ${res.keys.join(', ') || 'none'}`);
+    }
+  },
+
   async restoreTrash(col, id) {
     await store.restoreItem(col, id);
-    showToast('Restored!');
     this.openSettings();
-  },
-  lockNow() {
-    ui.pinUnlocked = false;
-    document.getElementById('pinInput').value = '';
-    document.getElementById('pinOverlay').classList.remove('hidden');
-  },
-  unlockPin() {
-    if (document.getElementById('pinInput').value.trim() === store.state.settings.pin) {
-      ui.pinUnlocked = true;
-      document.getElementById('pinError').classList.add('hidden');
-      document.getElementById('pinOverlay').classList.add('hidden');
-    } else {
-      document.getElementById('pinError').classList.remove('hidden');
-    }
-  },
-  applyUpdate() { if (ui.swWaiting) ui.swWaiting.postMessage({ type: 'SKIP_WAITING' }); },
-  closeModal
+    showToast('Restored from Trash');
+  }
 };
 
-// --- BOOTSTRAP ---
+// --- BOOT SEQUENCE ---
 async function boot() {
   await store.init();
-  store.subscribe(render);
 
-  // Android Back gesture closes active modal
-  window.addEventListener('popstate', () => { if (ui.modalOpen) closeModal(true); });
+  // Handle Share Target / PWA Shortcuts
+  const params = new URLSearchParams(location.search);
+  const shared = [params.get('title'), params.get('text'), params.get('url')].filter(Boolean).join(' — ');
+  if (shared) {
+    ui.captureDraft = shared;
+    sessionStorage.setItem('flint_draft', shared);
+    history.replaceState({}, '', location.pathname);
+  }
+  if (['today', 'bank', 'spar'].includes(params.get('tab'))) ui.tab = params.get('tab');
 
-  // Hide bottom nav while typing so mobile keyboard never covers Send/Save
-  document.addEventListener('focusin', (e) => {
-    if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) document.getElementById('bottomNav')?.classList.add('hidden');
+  // PIN lock on boot + 5-min background auto-re-lock
+  if (store.state.settings.pin) {
+    $('pinOverlay').classList.remove('hidden');
+    setTimeout(() => $('pinInput')?.focus(), 80);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      ui.hiddenAt = Date.now();
+    } else if (store.state.settings.pin && ui.hiddenAt && (Date.now() - ui.hiddenAt > 5 * 60 * 1000)) {
+      $('pinOverlay').classList.remove('hidden');
+    }
   });
-  document.addEventListener('focusout', () => {
+
+  // Android Back button modal guard
+  window.addEventListener('popstate', () => {
+    if (!ui.modalOpen) return;
+    if (ui.modalDirty) {
+      history.pushState({ flintModal: true }, '');
+      ui.modalDiscardPrompt = true;
+      refreshModalDirtyBar();
+      return;
+    }
+    forceCloseModal(true);
+  });
+
+  // Defer background re-renders while actively typing inside #appView
+  store.subscribe((_, meta) => {
+    updateHeaderChrome();
+    if (meta?.background && isTypingInApp()) {
+      ui.pendingRender = true;
+      return;
+    }
+    render();
+  });
+
+  appView.addEventListener('focusout', () => {
+    if (!ui.pendingRender) return;
     setTimeout(() => {
-      if (!['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
-        document.getElementById('bottomNav')?.classList.remove('hidden');
+      if (ui.pendingRender && !isTypingInApp()) {
+        ui.pendingRender = false;
+        render();
       }
     }, 120);
   });
 
-  if (store.state.settings.pin && !ui.pinUnlocked) {
-    document.getElementById('pinOverlay').classList.remove('hidden');
-  }
+  // System theme live listener
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (store.state.settings.theme === 'system') store.applyTheme('system');
+  });
 
-  // Handle Android Shortcuts & Share Target
-  const params = new URLSearchParams(window.location.search);
-  const shared = [params.get('share_title'), params.get('share_text'), params.get('share_url')].filter(Boolean).join(' — ');
-  if (shared) {
-    ui.tab = 'today';
-    ui.captureMode = 'pitches';
-    sessionStorage.setItem('flint_capture_draft', shared);
-    history.replaceState({}, '', './index.html');
-    render();
-  } else {
-    render();
-    const action = params.get('action');
-    if (action === 'heading-out') window.app.openHeadingOut();
-    else if (action === 'warmup') window.app.openWarmup();
-    else if (action === 'capture') document.getElementById('captureInput')?.focus();
-  }
-
-  // Re-queue any stranded pending items & process Offline AI Queue
-  const resumePending = () => {
-    processAIQueue((title) => showToast(`Polished "${title}"`));
-    for (const col of ['journal', 'stories', 'pitches']) {
-      for (const item of store.getActive(col)) {
-        if (item.aiStatus === 'pending') {
-          const raw = item.body || item.beats || item.hook;
-          if (raw && !raw.startsWith('(Transcribing')) polishCapturedItem(col, item.id, raw);
-        }
-      }
-    }
-    refillScenarioCache();
-  };
-  window.addEventListener('online', resumePending);
-  if (navigator.onLine) resumePending();
-
-  // Service Worker + In-App Update Banner
+  // Service Worker registration & update banner
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').then((reg) => {
-      if (reg.waiting) { ui.swWaiting = reg.waiting; document.getElementById('updateBanner').classList.remove('hidden'); }
+      if (reg.waiting) { ui.waitingWorker = reg.waiting; $('updateBanner').classList.remove('hidden'); }
       reg.addEventListener('updatefound', () => {
         const nw = reg.installing;
         nw?.addEventListener('statechange', () => {
           if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-            ui.swWaiting = nw;
-            document.getElementById('updateBanner').classList.remove('hidden');
+            ui.waitingWorker = nw;
+            $('updateBanner').classList.remove('hidden');
           }
         });
       });
-    });
-    navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload());
+    }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }
+
+  render();
+
+  // Sequential background boot tasks (prevents free-tier 429 bursts)
+  setTimeout(async () => {
+    if (!navigator.onLine) return;
+    if (store.state.settings.gistToken) await store.pullFromGist({ silent: true });
+    if (store.state.settings.apiKey) {
+      await processAIQueue();
+      await refillScenarioCache();
+    }
+  }, 900);
 }
 
 boot();
