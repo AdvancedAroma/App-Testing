@@ -1,4 +1,4 @@
-const CACHE_NAME = 'flint-v4.7';
+const CACHE_NAME = 'flint-v4.8';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,9 +9,19 @@ const CORE_ASSETS = [
   './js/ai.js',
   './js/app.js'
 ];
+const OPTIONAL_ASSETS = [
+  './flint-icon-192.png',
+  './flint-icon-512.png',
+  './flint-spark.gif'
+];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)));
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await cache.addAll(CORE_ASSETS);
+      await Promise.all(OPTIONAL_ASSETS.map((u) => cache.add(u).catch(() => {})));
+    })
+  );
 });
 
 self.addEventListener('activate', (event) => {
