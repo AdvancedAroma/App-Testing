@@ -135,8 +135,46 @@ function esc(str) {
     .replace(/'/g, '&#39;');
 }
 
-function sparkLoader(msg, size = '') {
-  return `<div class="spark-loader"><img src="./flint-spark.gif" alt="" class="spark-gif ${size}" onerror="this.style.display='none'" /><span>${esc(msg)}</span></div>`;
+let _sparkGradId = 0;
+
+function sparkLoader(msg) {
+  const gid = `flintEmberGrad${++_sparkGradId}`;
+  return `
+    <div class="spark-loader" role="status" aria-live="polite">
+      <span class="spark-ember-wrap" aria-hidden="true">
+        <svg class="spark-ember-svg" viewBox="0 0 24 24">
+          <defs>
+            <linearGradient id="${gid}" x1="65%" y1="10%" x2="35%" y2="90%">
+              <stop offset="0%" stop-color="#fef3c7"/>
+              <stop offset="45%" stop-color="#fbbf24"/>
+              <stop offset="100%" stop-color="#ea580c"/>
+            </linearGradient>
+          </defs>
+          <polygon class="spark-ember-gem" fill="url(#${gid})"
+            points="13.3 4.2 15.4 12.6 10.7 19.8 8.6 11.8"/>
+        </svg>
+      </span>
+      <span class="spark-shimmer-text">${esc(msg)}</span>
+    </div>`;
+}
+
+function sparkHeroVideo(id = '') {
+  const idAttr = id ? `id="${id}" ` : '';
+  return `
+    <div class="spark-video-wrap" aria-hidden="true">
+      <video ${idAttr}class="spark-video" src="./flint-spark.mp4"
+        poster="./flint-icon-192.png" autoplay muted playsinline preload="auto"></video>
+    </div>`;
+}
+
+function replaySparkVideo(id = 'pinSparkVideo') {
+  const vid = $(id);
+  if (!vid) return;
+  try {
+    vid.currentTime = 0;
+    const p = vid.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch (_) {}
 }
 
 function haptic(ms = 10) {
@@ -1257,12 +1295,13 @@ function renderWarmUpModal() {
   if (!ui.warmCards.length) {
     openModal(`
       <div class="col gap-3 text-center" style="align-items:center">
-        <img src="./flint-spark.gif" alt="" class="spark-gif spark-lg" onerror="this.style.display='none'" />
+        ${sparkHeroVideo('warmUpSparkVideo')}
         <div class="fw-bold text-base">Warm-Up Complete</div>
         <div class="text-prose">All caught up for today. New cards enter your Warm-Up queue 24 hours after capture.</div>
         <button onclick="app.closeModal(true)" class="btn btn-primary w-full press">Done</button>
       </div>
     `);
+    replaySparkVideo('warmUpSparkVideo');
     return;
   }
   const cur = ui.warmCards[ui.warmIdx];
@@ -1463,25 +1502,70 @@ function renderSearchModal() {
 
 // --- PUBLIC APP HANDLERS ---
 window.app = {
+  _pinClearTimer: null,
+  _pinFailed: false,
+
   applyUpdate() {
     if (ui.waitingWorker) ui.waitingWorker.postMessage({ type: 'SKIP_WAITING' });
     else location.reload();
   },
 
+  onPinInput(el) {
+    const digits = el.value.replace(/\D/g, '');
+    if (this._pinClearTimer) {
+      clearTimeout(this._pinClearTimer);
+      this._pinClearTimer = null;
+    }
+    if (this._pinFailed) {
+      this._pinFailed = false;
+      el.classList.remove('pin-shake');
+      el.value = digits.length > 4 ? digits.slice(4, 5) : digits.slice(0, 4);
+    } else {
+      el.value = digits.slice(0, 4);
+    }
+    $('pinError').classList.add('hidden');
+    if (el.value.length === 4) this.unlockPin();
+  },
+
   unlockPin() {
-    const val = ($('pinInput')?.value || '').trim();
+    const inp = $('pinInput');
+    const val = (inp?.value || '').trim();
+    if (this._pinClearTimer) {
+      clearTimeout(this._pinClearTimer);
+      this._pinClearTimer = null;
+    }
     if (val === store.state.settings.pin) {
+      this._pinFailed = false;
+      inp?.classList.remove('pin-shake');
       $('pinOverlay').classList.add('hidden');
       $('pinError').classList.add('hidden');
-      $('pinInput').value = '';
+      if (inp) inp.value = '';
     } else {
+      this._pinFailed = true;
       $('pinError').classList.remove('hidden');
+      if (inp) {
+        inp.classList.remove('pin-shake');
+        void inp.offsetWidth;
+        inp.classList.add('pin-shake');
+      }
+      haptic(35);
+      if (val.length === 4) {
+        this._pinClearTimer = setTimeout(() => {
+          this._pinClearTimer = null;
+          this._pinFailed = false;
+          if (inp) {
+            inp.value = '';
+            inp.classList.remove('pin-shake');
+          }
+        }, 350);
+      }
     }
   },
 
   lockNow() {
     if (!store.state.settings.pin) return;
     $('pinOverlay').classList.remove('hidden');
+    replaySparkVideo('pinSparkVideo');
     setTimeout(() => $('pinInput')?.focus(), 50);
   },
 
@@ -2852,7 +2936,7 @@ window.app = {
 
         <button onclick="app.saveSettings()" class="btn btn-primary w-full press">Save Settings</button>
         <div class="row gap-2 text-xs text-muted" style="justify-content:center">
-          <img src="./flint-spark.gif" alt="" class="spark-gif spark-sm" onerror="this.style.display='none'" />
+          <img src="./flint-icon-192.png" alt="" class="spark-gif spark-sm" onerror="this.style.display='none'" />
           <span>Flint ${APP_VERSION} · Local-First IndexedDB</span>
         </div>
       </div>
@@ -2991,6 +3075,7 @@ async function boot() {
 
   if (store.state.settings.pin) {
     $('pinOverlay').classList.remove('hidden');
+    replaySparkVideo('pinSparkVideo');
     setTimeout(() => $('pinInput')?.focus(), 80);
   }
   document.addEventListener('visibilitychange', () => {
@@ -2998,6 +3083,8 @@ async function boot() {
       ui.hiddenAt = Date.now();
     } else if (store.state.settings.pin && ui.hiddenAt && (Date.now() - ui.hiddenAt > 5 * 60 * 1000)) {
       $('pinOverlay').classList.remove('hidden');
+      replaySparkVideo('pinSparkVideo');
+      setTimeout(() => $('pinInput')?.focus(), 50);
     }
   });
 
