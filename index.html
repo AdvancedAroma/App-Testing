@@ -30,14 +30,21 @@
   <div id="pinOverlay" class="pin-overlay hidden">
     <div class="card pin-box col gap-3">
       <div class="col gap-2" style="align-items:center">
-        <img src="./flint-spark.gif" alt="" class="spark-gif spark-lg" onerror="this.style.display='none'" />
+        <div class="spark-video-wrap" aria-hidden="true">
+          <video id="pinSparkVideo" class="spark-video" src="./flint-spark.mp4"
+            poster="./flint-icon-192.png" autoplay muted playsinline preload="auto"></video>
+        </div>
         <div>
           <div class="fw-bold text-base">Flint Locked</div>
           <div class="text-xs text-muted mt-1">Enter your 4-digit PIN</div>
         </div>
       </div>
-      <input id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="••••"
-        onkeydown="if(event.key==='Enter')app.unlockPin()" class="pin-input" />
+      <input id="pinInput" type="text" inputmode="numeric" pattern="[0-9]*"
+        autocomplete="one-time-code" autocorrect="off" autocapitalize="off"
+        spellcheck="false" placeholder="••••"
+        oninput="app.onPinInput(this)"
+        onkeydown="if(event.key==='Enter')app.unlockPin()"
+        class="pin-input" />
       <button onclick="app.unlockPin()" class="btn btn-primary w-full press">Unlock</button>
       <div id="pinError" class="text-xs text-danger hidden">Incorrect PIN</div>
     </div>

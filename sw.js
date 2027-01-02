@@ -1,4 +1,4 @@
-const CACHE_NAME = 'flint-v4.8';
+const CACHE_NAME = 'flint-v4.8.1';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -12,7 +12,7 @@ const CORE_ASSETS = [
 const OPTIONAL_ASSETS = [
   './flint-icon-192.png',
   './flint-icon-512.png',
-  './flint-spark.gif'
+  './flint-spark.mp4'
 ];
 
 self.addEventListener('install', (event) => {
@@ -36,11 +36,52 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
+async function serveRangeResponse(request, cachedResponse) {
+  const rangeHeader = request.headers.get('range');
+  if (!rangeHeader) return cachedResponse;
+
+  const buf = await cachedResponse.arrayBuffer();
+  const size = buf.byteLength;
+  const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
+  if (!match) return cachedResponse;
+
+  const start = match[1] ? parseInt(match[1], 10) : 0;
+  const end = match[2] ? Math.min(parseInt(match[2], 10), size - 1) : size - 1;
+
+  if (start >= size || start > end) {
+    return new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': `bytes */${size}` }
+    });
+  }
+
+  const chunk = buf.slice(start, end + 1);
+  return new Response(chunk, {
+    status: 206,
+    statusText: 'Partial Content',
+    headers: {
+      'Content-Type': cachedResponse.headers.get('Content-Type') || 'video/mp4',
+      'Content-Range': `bytes ${start}-${end}/${size}`,
+      'Content-Length': String(chunk.byteLength),
+      'Accept-Ranges': 'bytes'
+    }
+  });
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.hostname.includes('generativelanguage.googleapis.com') || url.hostname.includes('api.github.com')) return;
+
+  if (req.headers.has('range')) {
+    event.respondWith(
+      caches.match(req.url).then((cached) =>
+        cached ? serveRangeResponse(req, cached) : fetch(req)
+      )
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(req)
